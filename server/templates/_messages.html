@@ -1,9 +1,16 @@
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% for category, message in messages %}
-    {% if category in ('terminal-ready', 'success', 'info', 'toast-warning', 'toast-error') %}
-      <div class="operator-toast operator-toast-{{ category }}" role="status" aria-live="polite">
+    {% if category in ('terminal-ready', 'terminal-undo', 'success', 'info', 'toast-warning', 'toast-error') %}
+      <div class="operator-toast operator-toast-{{ category }}" role="status" aria-live="polite"{% if category == 'terminal-undo' %} data-undo{% endif %}>
         <strong>{{ message }}</strong>
-        {% if category == 'terminal-ready' %}<span>Kontynuuj na terminalu.</span>{% endif %}
+        {% if category in ('terminal-ready', 'terminal-undo') %}<span>Kontynuuj na terminalu.</span>{% endif %}
+        {% if category == 'terminal-undo' %}
+          <form method="post" action="{{ url_for('operator_undo') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
+            <button class="toast-action" type="submit">Cofnij</button>
+          </form>
+        {% endif %}
       </div>
     {% else %}
       <div class="notice notice-{{ category }}">{{ message }}</div>

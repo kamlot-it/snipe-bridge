@@ -87,6 +87,10 @@ Po zakończeniu masowego wydania lub zwrotu lista jest zerowana. Sukces jest ozn
 
 Wybierz inną operację w panelu operatora. Terminal automatycznie wczyta właściwy ekran. Nie skanuj w czasie krótkiego komunikatu ładowania. Jeżeli po chwili nadal widzisz poprzedni tryb, wykonaj jedno ręczne odświeżenie i zgłoś administratorowi, jeśli problem się powtarza.
 
+Po rozpoczęciu operacji przez około 8 sekund widać komunikat z przyciskiem **Cofnij**. Cofnięcie przywraca poprzednią operację, odbiorcę i zeskanowaną listę. Nie zadziała, jeśli terminal był już używany po zmianie.
+
+Na komputerze skróty **Alt+1** do **Alt+4** wybierają cztery operacje. Skrót jest widoczny przy każdej z nich.
+
 ## 8. Zakończenie sesji
 
 Użyj **Zakończ sesję** na terminalu albo wyloguj się z panelu operatora. Powiązanie terminala zostanie usunięte, a panel ponownie pokaże QR. Samo zamknięcie przeglądarki nie jest właściwym zakończeniem pracy, szczególnie gdy urządzenie przejmuje inny operator.

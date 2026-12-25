@@ -6,16 +6,18 @@
     <h1>Historia działań</h1>
     <p class="muted">{% if operator_is_admin %}Widok administratora: operacje wszystkich użytkowników.{% else %}Wyświetlane są wyłącznie operacje wykonane przez Ciebie.{% endif %}</p>
   </div>
-  <div class="page-actions">
+  <div class="page-actions" data-region="exports">
     <a class="secondary-button" href="{{ export_csv_url }}">Eksport CSV</a>
     <a class="secondary-button" href="{{ export_xlsx_url }}">Eksport XLSX</a>
   </div>
 </section>
 
-{% for error in filter_errors %}<div class="notice notice-error">{{ error }}</div>{% endfor %}
+<div data-region="filter-errors">{% for error in filter_errors %}<div class="notice notice-error">{{ error }}</div>{% endfor %}</div>
 
-<section class="sheet audit-filter-card">
-  <form method="get" action="{{ url_for('operator_logs') }}" class="audit-filter-grid">
+<button class="secondary-button filter-toggle" type="button" data-open-sheet="audit-filters">Pokaż filtry</button>
+<dialog class="sheet audit-filter-card" id="audit-filters">
+  <div class="sheet-handle"><span></span><button class="link-button" type="button" data-close-sheet>Zamknij filtry</button></div>
+  <form method="get" action="{{ url_for('operator_logs') }}" class="audit-filter-grid" data-live data-region="filters">
     <label>Od daty
       <input type="date" name="date_from" value="{{ filters.date_from }}">
     </label>
@@ -53,12 +55,12 @@
     </label>
     <div class="audit-filter-actions">
       <button class="primary-button" type="submit">Filtruj</button>
-      <a class="secondary-button" href="{{ url_for('operator_logs') }}">Wyczyść filtry</a>
+      <a class="secondary-button" data-live data-reset href="{{ url_for('operator_logs') }}">Wyczyść filtry</a>
     </div>
   </form>
-</section>
+</dialog>
 
-<section class="sheet audit-table-card">
+<section class="sheet audit-table-card" data-region="results" data-view="logs">
   <div class="audit-summary">
     <strong>{{ total }} wpisów</strong>
     {% if total %}<span>Wyświetlane {{ page_start }}–{{ page_end }}</span>{% endif %}
@@ -91,9 +93,9 @@
     </table>
   </div>
   <nav class="audit-pagination" aria-label="Stronicowanie dziennika">
-    {% if previous_url %}<a class="secondary-button compact" href="{{ previous_url }}">Poprzednia</a>{% else %}<span></span>{% endif %}
+    {% if previous_url %}<a class="secondary-button compact" data-live href="{{ previous_url }}">Poprzednia</a>{% else %}<span></span>{% endif %}
     <strong>Strona {{ page }} z {{ total_pages }}</strong>
-    {% if next_url %}<a class="secondary-button compact" href="{{ next_url }}">Następna</a>{% else %}<span></span>{% endif %}
+    {% if next_url %}<a class="secondary-button compact" data-live href="{{ next_url }}">Następna</a>{% else %}<span></span>{% endif %}
   </nav>
 </section>
 {% endblock %}

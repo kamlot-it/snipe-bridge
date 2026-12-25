@@ -6,7 +6,7 @@
 {% block content %}
 <div class="login-grid">
   <section class="login-brand">
-    <img class="login-logo" src="{{ url_for('branding_logo') }}" alt="{{ organization_name }}" draggable="false">
+    <span data-no-localize><img class="login-logo blur-up" style="background-image:url('{{ logo_placeholder() }}')" src="{{ url_for('branding_logo') }}" alt="{{ organization_name }}" draggable="false" onload="this.classList.remove('blur-up')"></span>
     <div>
       <h1>{{ app_name }}</h1>
       {% if login_description_enabled and login_description %}<p><span data-no-localize>{{ login_description }}</span></p>{% endif %}

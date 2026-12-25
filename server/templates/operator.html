@@ -9,10 +9,11 @@
   {% if direction == 'out' %}<path d="M50 22h23M65 14l8 8-8 8" stroke-width="3"/>{% else %}<path d="M26 22H3M11 14l-8 8 8 8" stroke-width="3"/>{% endif %}
 </svg>
 {%- endmacro %}
-{% macro operation_choice(target_mode, target_batch, title, description) -%}
-<a class="operation-choice"{% if mode == target_mode and batch_mode == target_batch %} aria-current="true"{% endif %} href="{{ url_for('operator_panel', mode=target_mode, batch='1' if target_batch else '0') }}#step-3">
+{% macro operation_choice(target_mode, target_batch, title, description, digit) -%}
+<a class="operation-choice" data-live aria-keyshortcuts="Alt+{{ digit }}"{% if mode == target_mode and batch_mode == target_batch %} aria-current="true"{% endif %} href="{{ url_for('operator_panel', mode=target_mode, batch='1' if target_batch else '0') }}#step-3">
   {{ operation_icon('out' if target_mode == 'checkout' else 'in', target_batch) }}
   <span><strong>{{ title }}</strong><small>{{ description }}</small></span>
+  <kbd class="shortcut" aria-hidden="true">Alt {{ digit }}</kbd>
 </a>
 {%- endmacro %}
 {% macro manual_code() -%}
@@ -20,8 +21,9 @@
   <summary class="secondary-button">{% if using_active_terminal %}Połącz kodem ręcznym{% else %}Wpisz kod ręcznie{% endif %}</summary>
   <form method="post" action="{{ url_for('operator_pair_code_setup') }}" class="code-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
     <label for="pair_code">Sześciocyfrowy kod widoczny na terminalu</label>
-    <input class="pair-input" id="pair_code" name="pair_code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
+    <input class="pair-input" id="pair_code" name="pair_code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="000000" required>
     <button class="secondary-button" type="submit">Sprawdź kod</button>
   </form>
 </details>
@@ -33,13 +35,14 @@
     <span class="snipe-address">{{ base_url }}</span>
     <form method="post" action="{{ url_for('operator_test') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
       <button class="secondary-button compact" type="submit">Test połączenia</button>
     </form>
     <a class="secondary-button compact" href="{{ base_url }}/" target="_blank" rel="noopener">Przejdź do Snipe-IT</a>
   </div>
 </section>
 
-<ol class="sheet workflow">
+<ol class="sheet workflow" data-view="panel-{{ active_terminal.terminal_id if using_active_terminal else 'pairing' }}">
   <li class="workflow-step {% if using_active_terminal %}step-done{% else %}step-current{% endif %}">
     <span class="step-mark" aria-hidden="true">1</span>
     <div class="step-body">
@@ -52,6 +55,7 @@
         <div class="connected-actions">
           <form method="post" action="{{ url_for('operator_create_pair_request') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
             <button class="secondary-button" type="submit">Połącz inny terminal kodem QR</button>
           </form>
           {{ manual_code() }}
@@ -73,6 +77,7 @@
           {% if replacement_pending %}
             <form method="post" action="{{ url_for('operator_pairing_qr_cancel') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
               <button class="secondary-button" type="submit">Anuluj zmianę terminala</button>
             </form>
           {% endif %}
@@ -82,16 +87,16 @@
     </div>
   </li>
 
-  <li class="workflow-step {% if not using_active_terminal %}step-locked{% elif mode %}step-done{% else %}step-current{% endif %}">
+  <li data-region="operation" class="workflow-step {% if not using_active_terminal %}step-locked{% elif mode %}step-done{% else %}step-current{% endif %}">
     <span class="step-mark" aria-hidden="true">2</span>
     <div class="step-body">
       <h2>Wybierz operację</h2>
       {% if using_active_terminal %}
         <div class="operation-grid">
-          {{ operation_choice('checkout', false, 'Wydanie pojedyncze', 'Wybierz odbiorcę i wydawaj po jednym urządzeniu.') }}
-          {{ operation_choice('checkout', true, 'Masowe wydanie', 'Zeskanuj listę urządzeń i zatwierdź ją jedną akcją.') }}
-          {{ operation_choice('checkin', false, 'Zwrot pojedynczy', 'Zwracaj sprzęt pojedynczo do magazynu.') }}
-          {{ operation_choice('checkin', true, 'Masowy zwrot', 'Zeskanuj wiele urządzeń i przyjmij całą listę.') }}
+          {{ operation_choice('checkout', false, 'Wydanie pojedyncze', 'Wybierz odbiorcę i wydawaj po jednym urządzeniu.', 1) }}
+          {{ operation_choice('checkout', true, 'Masowe wydanie', 'Zeskanuj listę urządzeń i zatwierdź ją jedną akcją.', 2) }}
+          {{ operation_choice('checkin', false, 'Zwrot pojedynczy', 'Zwracaj sprzęt pojedynczo do magazynu.', 3) }}
+          {{ operation_choice('checkin', true, 'Masowy zwrot', 'Zeskanuj wiele urządzeń i przyjmij całą listę.', 4) }}
         </div>
       {% else %}
         <p class="muted">Najpierw połącz terminal. Po zeskanowaniu QR lub wpisaniu kodu odblokujemy wybór operacji i odbiorcy.</p>
@@ -99,13 +104,13 @@
     </div>
   </li>
 
-  <li class="workflow-step {% if mode %}step-current{% else %}step-locked{% endif %}" id="step-3">
+  <li data-region="details" class="workflow-step {% if mode %}step-current{% else %}step-locked{% endif %}" id="step-3">
     <span class="step-mark" aria-hidden="true">3</span>
     <div class="step-body">
     {% if mode == 'checkout' %}
       <h2>Wybierz odbiorcę</h2>
       <p class="muted">Wskaż nazwisko lub adres e-mail osoby, której wypożyczasz sprzęt.</p>
-      <form method="get" action="{{ url_for('operator_panel') }}#step-3" class="search-form">
+      <form method="get" action="{{ url_for('operator_panel') }}#step-3" class="search-form" data-live>
         <input type="hidden" name="mode" value="checkout">
         <input type="hidden" name="batch" value="{% if batch_mode %}1{% else %}0{% endif %}">
         <label for="q">Nazwisko, e-mail lub login</label>
@@ -119,6 +124,7 @@
           {% for user in users %}
             <form method="post" action="{{ url_for('operator_reconfigure') }}" class="user-row">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
               <input type="hidden" name="terminal_id" value="{{ active_terminal.terminal_id }}">
               <input type="hidden" name="operation" value="checkout">
               <input type="hidden" name="batch_mode" value="{% if batch_mode %}1{% else %}0{% endif %}">
@@ -140,6 +146,7 @@
       <p class="muted">Nie wybierasz osoby. Po skanie terminal pokaże, komu sprzęt jest obecnie przypisany.</p>
       <form method="post" action="{{ url_for('operator_reconfigure') }}" class="return-setup-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
         <input type="hidden" name="terminal_id" value="{{ active_terminal.terminal_id }}">
         <input type="hidden" name="operation" value="checkin">
         <input type="hidden" name="batch_mode" value="{% if batch_mode %}1{% else %}0{% endif %}">

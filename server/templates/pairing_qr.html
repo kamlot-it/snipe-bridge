@@ -11,6 +11,7 @@
       <p class="field-help">Kod wygaśnie za <strong id="qr-countdown">{{ expires_in }}</strong> s i może zostać użyty tylko raz.</p>
       <form method="post" action="{{ url_for('operator_pairing_qr_cancel') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
         <button class="secondary-button" type="submit">Anuluj parowanie</button>
       </form>
     </div>

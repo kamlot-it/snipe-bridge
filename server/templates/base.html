@@ -2,19 +2,21 @@
 <html lang="{{ app_language }}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='82') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='83') }}">
   {#- Button and header text must stay readable with any configured brand colour. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
     {{ '#151515' if luma > 140 else '#ffffff' }}
   {%- endmacro %}
   <style>:root{--brand-primary:{{ primary_color }};--brand-header:{{ header_color }};--on-primary:{{ text_on(primary_color) }};--on-header:{{ text_on(header_color) }}}</style>
+  {# Inline, because the browser decides before a slow stylesheet arrives. #}
+  {% if not operator_terminal_guard %}<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>{% endif %}
 </head>
 <body{% if operator_terminal_guard %} class="operator-guard-active"{% endif %}>
   <div id="operator-screen-guard" class="operator-screen-guard">
@@ -50,9 +52,10 @@
   </header>
   {% endblock %}
 
+  <template id="load-error"><div class="operator-toast operator-toast-toast-error" role="alert"><strong>Nie udało się wczytać danych. Sprawdź połączenie i spróbuj ponownie.</strong></div></template>
   <main class="shell {% block shell_class %}{% endblock %}">
     {% block messages %}
-    {% include "_messages.html" %}
+    <div data-region="messages">{% include "_messages.html" %}</div>
     {% endblock %}
     {% block content %}{% endblock %}
   </main>
@@ -77,7 +80,9 @@
     for (index = 0; index < inputs.length; index += 1) {
       var inputType = String(inputs[index].type || 'text').toLowerCase();
       if (inputType === 'text' || inputType === 'search' || inputType === 'email' || inputType === 'password' || inputType === 'tel' || inputType === 'url') {
-        inputs[index].setAttribute('autocomplete', 'off');
+        if (inputs[index].getAttribute('autocomplete') !== 'one-time-code') {
+          inputs[index].setAttribute('autocomplete', 'off');
+        }
         inputs[index].setAttribute('autocorrect', 'off');
         inputs[index].setAttribute('autocapitalize', 'off');
         inputs[index].setAttribute('spellcheck', 'false');
@@ -87,7 +92,7 @@
   </script>
   <script>
   (function () {
-    var toasts = document.getElementsByClassName('operator-toast');
+    var toasts = document.querySelectorAll('.operator-toast:not([data-undo])');
     var index;
     for (index = 0; index < toasts.length; index += 1) {
       (function (toast) {
@@ -101,6 +106,11 @@
     }
   }());
   </script>
+  <script src="{{ url_for('static', filename='operator.js', v='1') }}"></script>
+  {% if session.get('operator_authenticated') and request.endpoint != 'operator_pairing_qr' %}
+  {# The panel itself is left out: opening it can create a pairing code. #}
+  <script type="speculationrules">{"prerender":[{"source":"list","urls":["{{ url_for('operator_logs') }}"{% if operator_is_admin|default(false) %},"{{ url_for('admin_settings') }}"{% endif %}],"eagerness":"moderate"}]}</script>
+  {% endif %}
   {% endif %}
 </body>
 </html>

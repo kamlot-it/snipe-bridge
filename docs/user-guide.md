@@ -86,6 +86,10 @@ A completed batch clears the terminal list. Success, warning/duplicate, and erro
 
 Use the operator panel to select another workflow. The terminal should load the new screen automatically. Do not scan during the brief loading state. If the terminal remains on the previous workflow, wait for its refresh interval; only then use a manual refresh.
 
+Starting an operation shows a message with **Undo** for about 8 seconds. Undo restores the previous operation, recipient, and scanned list. It is refused when the terminal was used after the change.
+
+On a computer, **Alt+1** to **Alt+4** select the four operations. The key is shown on each operation.
+
 ## 8. End the session
 
 Use **End session** on the terminal or sign out of the operator panel. The pairing is removed and the operator panel shows a new QR code. Do not simply close the terminal browser if the device will be handed to another operator.

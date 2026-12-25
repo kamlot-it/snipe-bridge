@@ -6,6 +6,10 @@
 - show the main navigation on the settings and QR pairing pages and mark the current page;
 - display the connected terminal ID and remove the Snipe-IT status dot, which was always green without a check;
 - stop pairing-status polling when a form is submitted, so a manual pairing is no longer occasionally lost;
+- run a double-tapped operator or settings form only once, so a second tap no longer clears a list that is already being scanned;
+- offer Undo after starting an operation; it restores the previous operation and its list, unless the terminal was used in the meantime;
+- show the selected operation, cached results, and loading placeholders at once, then refresh them in the background;
+- add Alt+1 to Alt+4 for the four operations, a swipeable filter sheet on phones, larger tap areas, and page transitions;
 - keep text readable on buttons and the header with any configured brand color;
 - stop the Polish interface from translating stored values in the settings form (for example `Identity Provider`), recipient names, and search queries.
 

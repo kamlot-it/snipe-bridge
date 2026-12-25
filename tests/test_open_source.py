@@ -918,3 +918,107 @@ def test_button_text_contrasts_with_the_configured_brand_color(
     app.config["PRIMARY_COLOR"] = primary
     body = client.get("/login").get_data(as_text=True)
     assert f"--on-primary:{expected}" in body
+
+
+def paired_operator(client, app):
+    """Sign in and pair a terminal. Returns its ID and the panel body."""
+    admin_login(client)
+    terminal = app.extensions["store"].create_terminal()
+    body = client.get("/").get_data(as_text=True)
+    client.post(
+        "/operator/pair-code",
+        data={"csrf_token": csrf(body), "pair_code": terminal["pair_code"]},
+    )
+    return terminal["terminal_id"], client.get("/").get_data(as_text=True)
+
+
+def start_return(client, terminal_id, body, key, choice="ready", batch="1"):
+    return client.post(
+        "/operator/reconfigure",
+        data={
+            "csrf_token": csrf(body),
+            "idempotency_key": key,
+            "terminal_id": terminal_id,
+            "operation": "checkin",
+            "batch_mode": batch,
+            "return_choice": choice,
+        },
+    )
+
+
+def test_double_tap_runs_an_operation_once_and_keeps_scanned_items(client, app):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    assert start_return(client, terminal_id, body, "a" * 32).status_code == 302
+    store.add_batch_item(terminal_id, {"asset": {"id": 64}})
+
+    repeated = start_return(client, terminal_id, body, "a" * 32)
+    assert repeated.status_code == 302
+    assert len(store.get_batch_items(terminal_id)) == 1
+    changes = [r for r in store.recent_logs() if r["action"] == "mode_change"]
+    assert len(changes) == 1
+
+    # A new form, or another choice in the same form, is a new action.
+    start_return(client, terminal_id, body, "a" * 32, choice="service")
+    assert store.get_terminal(terminal_id)["return_choice"] == "service"
+    start_return(client, terminal_id, body, "b" * 32)
+    assert store.get_terminal(terminal_id)["return_choice"] == "ready"
+
+
+def test_repeated_pairing_restores_the_session_of_the_lost_response(client, app):
+    admin_login(client)
+    terminal = app.extensions["store"].create_terminal()
+    body = client.get("/").get_data(as_text=True)
+    before = client.get_cookie("session").value
+    data = {
+        "csrf_token": csrf(body),
+        "idempotency_key": "c" * 32,
+        "pair_code": terminal["pair_code"],
+    }
+    client.post("/operator/pair-code", data=data)
+    # The browser drops the first response, and with it the new cookie.
+    client.set_cookie("session", before)
+    client.post("/operator/pair-code", data=data)
+    assert terminal["terminal_id"] in client.get("/").get_data(as_text=True)
+
+
+def test_undo_restores_the_previous_operation_with_its_list(client, app):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    start_return(client, terminal_id, body, "a" * 32)
+    store.add_batch_item(terminal_id, {"asset": {"id": 64}})
+    start_return(client, terminal_id, body, "b" * 32, "service", "0")
+    assert store.get_batch_items(terminal_id) == []
+
+    page = client.get("/").get_data(as_text=True)
+    assert 'action="/operator/undo"' in page and ">Undo<" in page
+    response = client.post(
+        "/operator/undo", data={"csrf_token": csrf(page)}, follow_redirects=True
+    )
+    assert "Operation change undone." in response.get_data(as_text=True)
+    restored = store.get_terminal(terminal_id)
+    assert (restored["return_choice"], restored["batch_mode"]) == ("ready", 1)
+    assert len(store.get_batch_items(terminal_id)) == 1
+
+
+def test_undo_never_discards_work_started_on_the_terminal(client, app):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    start_return(client, terminal_id, body, "a" * 32)
+    store.add_batch_item(terminal_id, {"asset": {"id": 64}})
+    client.get("/language/pl?next=/")
+    page = client.get("/").get_data(as_text=True)
+    assert ">Cofnij<" in page
+    response = client.post(
+        "/operator/undo", data={"csrf_token": csrf(page)}, follow_redirects=True
+    )
+    assert "Nie można już cofnąć tej zmiany." in response.get_data(as_text=True)
+    assert store.get_terminal(terminal_id)["operation_mode"] == "checkin"
+    assert len(store.get_batch_items(terminal_id)) == 1
+
+
+def test_history_filters_are_localized(client):
+    admin_login(client)
+    for language, label in (("en", "Show filters"), ("pl", "Pokaż filtry")):
+        client.get(f"/language/{language}?next=/operator/logs")
+        assert label in client.get("/operator/logs").get_data(as_text=True)

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import csv
+import hashlib
 import hmac
 import math
 import os
@@ -13,7 +15,7 @@ from datetime import datetime
 from functools import wraps
 from io import BytesIO, StringIO
 from typing import Any, Callable
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.flask_client import OAuth
@@ -50,6 +52,11 @@ TERMINAL_ID_PATTERN = re.compile(
     re.IGNORECASE,
 )
 PAIR_QR_PREFIX = "STBPAIR1:"
+# Long enough for an impatient double tap, short enough that sending the same
+# form again on purpose works.
+SUBMISSION_TTL_SECONDS = 30
+SUBMISSION_WAIT_SECONDS = 15
+UNDO_TTL_SECONDS = 30
 PAIR_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 API_TOKEN_MASK = "•" * 12
 AUDIT_PER_PAGE_OPTIONS = (25, 50, 100, 200)
@@ -439,6 +446,35 @@ def create_app(
         catalog = TRANSLATIONS.get(language, TRANSLATIONS["en"])
         return catalog.get(key, TRANSLATIONS["en"].get(key, key))
 
+    logo_placeholders: dict[tuple[str, int], str] = {}
+
+    def logo_placeholder() -> str:
+        """Tiny blurred copy of the logo, shown until the real file arrives."""
+        logo_path = Path(str(app.config["LOGO_PATH"]))
+        if not logo_path.is_file():
+            logo_path = Path(app.static_folder) / "logo-default.png"
+        try:
+            key = (str(logo_path), logo_path.stat().st_mtime_ns)
+            if key not in logo_placeholders:
+                with Image.open(logo_path) as image:
+                    width, height = image.size
+                    thumbnail = image.convert("RGBA")
+                thumbnail.thumbnail((32, 32))
+                buffer = BytesIO()
+                thumbnail.save(buffer, format="PNG")
+                encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+                svg = (
+                    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">'
+                    f'<filter id="b"><feGaussianBlur stdDeviation="{width / 45:.1f}"/></filter>'
+                    f'<image width="{width}" height="{height}" filter="url(#b)" '
+                    f'href="data:image/png;base64,{encoded}"/></svg>'
+                )
+                logo_placeholders.clear()
+                logo_placeholders[key] = "data:image/svg+xml," + quote(svg)
+            return logo_placeholders[key]
+        except OSError:
+            return ""
+
     @app.context_processor
     def inject_application_theme() -> dict[str, Any]:
         logo_path = Path(str(app.config["LOGO_PATH"]))
@@ -452,6 +488,8 @@ def create_app(
             "header_color": app.config["HEADER_COLOR"],
             "custom_logo_available": logo_path.is_file(),
             "tr": translate,
+            "logo_placeholder": logo_placeholder,
+            "new_request_key": lambda: secrets.token_hex(16),
             "operator_is_admin": operator_is_admin(),
             "login_description_enabled": setting_enabled(
                 app.config["LOGIN_DESCRIPTION_ENABLED"]
@@ -630,6 +668,74 @@ def create_app(
         if not expected or not hmac.compare_digest(supplied, expected):
             return Response("Nieprawidłowy token formularza.", status=400)
         return None
+
+    # A double tap sends the same form twice. The repeat must not run the action
+    # again, and because the browser follows only the second response, it has to
+    # receive the same redirect and the same session changes as the first.
+    replayed_session_keys = (
+        "active_terminal_id",
+        "pending_pair_token",
+        "undo_token",
+        "language",
+        "_flashes",
+    )
+
+    @app.before_request
+    def reject_repeated_submission() -> Any:
+        if request.method != "POST" or not request.path.startswith(
+            ("/operator/", "/admin/")
+        ):
+            return None
+        supplied = request.form.get("idempotency_key", "")
+        if not session.get("operator_authenticated"):
+            return None
+        if not re.fullmatch(r"[0-9a-f]{32}", supplied):
+            return None
+        digest = hashlib.sha256()
+        for part in (
+            str(session.get("csrf_token") or ""),
+            request.path,
+            *(f"{key}={value}" for key, value in request.form.items(multi=True)),
+            *(upload.filename or "" for upload in request.files.values()),
+        ):
+            digest.update(part.encode("utf-8") + b"\0")
+        request_key = digest.hexdigest()
+        if store.begin_request(request_key, SUBMISSION_TTL_SECONDS):
+            g.request_key = request_key
+            return None
+        deadline = time.monotonic() + SUBMISSION_WAIT_SECONDS
+        while True:
+            outcome = store.request_outcome(request_key)
+            if outcome or time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+        if not outcome:
+            return redirect(url_for("operator_panel"))
+        for key in replayed_session_keys:
+            if key in outcome["session"]:
+                session[key] = outcome["session"][key]
+            else:
+                session.pop(key, None)
+        return redirect(outcome["location"])
+
+    @app.after_request
+    def remember_submission(response: Any) -> Any:
+        request_key = g.pop("request_key", None)
+        if request_key:
+            outcome = None
+            # Only a redirect ends an action. After an error page the operator
+            # must be able to send the form again.
+            if response.status_code == 302:
+                outcome = {
+                    "location": response.headers["Location"],
+                    "session": {
+                        key: session[key]
+                        for key in replayed_session_keys
+                        if key in session
+                    },
+                }
+            store.finish_request(request_key, outcome)
+        return response
 
     def rate_limit_key(kind: str) -> str:
         return f"{kind}:{request.remote_addr or 'unknown'}"
@@ -1603,6 +1709,7 @@ def create_app(
             return redirect(url_for("operator_panel"))
         try:
             operator_name, operator_user_id, operator_email = operator_session_values()
+            undo_token = secrets.token_urlsafe(24)
             if operation == "checkout":
                 user_id = int(request.form.get("user_id", "").strip())
                 user = snipe.get_user(user_id)
@@ -1617,6 +1724,7 @@ def create_app(
                     operator_user_id,
                     operator_email,
                     batch_mode,
+                    undo_token,
                 )
                 description = "masowego wydania" if batch_mode else "wydania"
                 success_message = f"Terminal przełączony do {description} dla: {name}."
@@ -1629,6 +1737,7 @@ def create_app(
                     operator_user_id,
                     operator_email,
                     batch_mode,
+                    undo_token,
                 )
                 description = "masowego zwrotu" if batch_mode else "zwrotu"
                 success_message = f"Terminal przełączony do {description}."
@@ -1651,9 +1760,39 @@ def create_app(
                     result="success",
                     message=success_message,
                 )
-                flash(success_message, "terminal-ready")
+                session["undo_token"] = undo_token
+                flash(success_message, "terminal-undo")
         except (ValueError, SnipeError) as exc:
             flash(str(exc), "error")
+        return redirect(url_for("operator_panel"))
+
+    @app.post("/operator/undo")
+    @operator_required
+    def operator_undo() -> Any:
+        undo_token = str(session.pop("undo_token", "") or "")
+        terminal_record = (
+            store.undo_reconfigure(
+                str(session.get("active_terminal_id") or ""),
+                undo_token,
+                UNDO_TTL_SECONDS,
+            )
+            if undo_token
+            else None
+        )
+        if terminal_record:
+            message = "Cofnięto zmianę operacji."
+            terminal_log(
+                terminal_record,
+                action="mode_change",
+                result="success",
+                message=message,
+            )
+            flash(message, "success")
+        else:
+            flash(
+                "Nie można już cofnąć tej zmiany. Terminal był w użyciu albo minął czas.",
+                "toast-warning",
+            )
         return redirect(url_for("operator_panel"))
 
     @app.post("/operator/pairing-qr/create")
