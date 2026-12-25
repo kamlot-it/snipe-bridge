@@ -49,8 +49,6 @@ Snipe-IT call.
 - Activity history with filters and CSV and XLSX export. Operators see their own records.
 - Binding engineering rules are in `.specify/memory/constitution.md`: legacy terminal
   compatibility, secrets on the server, traceable operations, equal Polish and English, and tests.
-- Known gap: the operator panel loads its fonts from Google Fonts, which conflicts with working
-  without internet access.
 
 Terminology:
 

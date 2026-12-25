@@ -1022,3 +1022,20 @@ def test_history_filters_are_localized(client):
     for language, label in (("en", "Show filters"), ("pl", "Pokaż filtry")):
         client.get(f"/language/{language}?next=/operator/logs")
         assert label in client.get("/operator/logs").get_data(as_text=True)
+
+
+def test_operator_pages_load_nothing_from_outside_the_installation(client, app):
+    pages = [client.get("/login").get_data(as_text=True)]
+    admin_login(client)
+    for path in ("/", "/operator/logs", "/admin/settings", "/operator/pairing-qr"):
+        pages.append(client.get(path).get_data(as_text=True))
+    loading = re.compile(r"<(?:link|script|img|iframe)\b[^>]*\b(?:href|src)=\"([^\"]+)")
+    for page in pages:
+        for address in loading.findall(page):
+            assert address.startswith("/") and not address.startswith("//"), address
+
+    static = Path(app.static_folder)
+    for sheet in (static / "operator.css", static / "fonts" / "fonts.css"):
+        for address in re.findall(r"url\(\"([^\"]+)", sheet.read_text("utf-8")):
+            if not address.startswith("data:"):
+                assert (sheet.parent / address).is_file(), address

@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  {% if not operator_terminal_guard %}
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/barlow-latin-400-normal.woff2') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css', v='1') }}">
+  {% endif %}
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='84') }}">
   {#- Button and header text must stay readable with any configured brand colour. -#}
