@@ -6,10 +6,15 @@
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='81') }}">
-  <style>:root{--brand-primary:{{ primary_color }};--brand-accent:{{ accent_color }};--brand-header:{{ header_color }};--green:var(--brand-primary);--amber:var(--brand-primary)}</style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='82') }}">
+  {#- Button and header text must stay readable with any configured brand colour. -#}
+  {%- macro text_on(color) -%}
+    {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
+    {{ '#151515' if luma > 140 else '#ffffff' }}
+  {%- endmacro %}
+  <style>:root{--brand-primary:{{ primary_color }};--brand-header:{{ header_color }};--on-primary:{{ text_on(primary_color) }};--on-header:{{ text_on(header_color) }}}</style>
 </head>
 <body{% if operator_terminal_guard %} class="operator-guard-active"{% endif %}>
   <div id="operator-screen-guard" class="operator-screen-guard">
@@ -20,37 +25,35 @@
     </div>
   </div>
   {% if not operator_terminal_guard %}
+  {% block header %}
+  {% set account_name = operator_name or session.get('operator_name') %}
+  {% set account_email = operator_email or session.get('operator_email') %}
   <header class="topbar">
     <a class="brand" href="{{ url_for('operator_panel') }}">
-      <img class="brand-logo" src="{{ url_for('branding_logo') }}" alt="{{ organization_name }}" draggable="false" oncontextmenu="return false">
+      <img class="brand-logo" src="{{ url_for('branding_logo') }}" alt="" draggable="false" oncontextmenu="return false">
       <span>{{ app_name }}</span>
     </a>
-    {% if operator_name %}
-      <div class="operator-chip">
-        <a class="topbar-link" href="{{ url_for('operator_logs') }}">{{ tr('history') }}</a>
-        {% if operator_is_admin|default(false) %}<a class="topbar-link" href="{{ url_for('admin_settings') }}">{{ tr('settings') }}</a>{% endif %}
-        <span>{{ operator_name }}{% if operator_email and operator_email != operator_name %} · {{ operator_email }}{% endif %}</span>
-        <form method="post" action="{{ url_for('logout') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="link-button" type="submit">{{ tr('logout') }}</button>
-        </form>
-      </div>
+    {% if account_name %}
+      <nav class="topbar-nav">
+        <a class="topbar-link" href="{{ url_for('operator_panel') }}"{% if request.endpoint in ('operator_panel', 'operator_pairing_qr') %} aria-current="page"{% endif %}>Panel operatora</a>
+        <a class="topbar-link" href="{{ url_for('operator_logs') }}"{% if request.endpoint == 'operator_logs' %} aria-current="page"{% endif %}>{{ tr('history') }}</a>
+        {% if operator_is_admin|default(false) %}<a class="topbar-link" href="{{ url_for('admin_settings') }}"{% if request.endpoint == 'admin_settings' %} aria-current="page"{% endif %}>{{ tr('settings') }}</a>{% endif %}
+        <div class="operator-account">
+          <span data-no-localize>{{ account_name }}{% if account_email and account_email != account_name %}<small>{{ account_email }}</small>{% endif %}</span>
+          <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="link-button" type="submit">{{ tr('logout') }}</button>
+          </form>
+        </div>
+      </nav>
     {% endif %}
   </header>
+  {% endblock %}
 
-  <main class="shell">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}
-        {% if category in ('terminal-ready', 'success', 'info', 'toast-warning', 'toast-error') %}
-          <div class="operator-toast operator-toast-{{ category }}" role="status" aria-live="polite">
-            <strong>{{ message }}</strong>
-            {% if category == 'terminal-ready' %}<span>Kontynuuj na terminalu.</span>{% endif %}
-          </div>
-        {% else %}
-          <div class="notice notice-{{ category }}">{{ message }}</div>
-        {% endif %}
-      {% endfor %}
-    {% endwith %}
+  <main class="shell {% block shell_class %}{% endblock %}">
+    {% block messages %}
+    {% include "_messages.html" %}
+    {% endblock %}
     {% block content %}{% endblock %}
   </main>
   {% endif %}

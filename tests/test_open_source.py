@@ -880,3 +880,41 @@ def test_rc1_organization_specific_custom_field_is_cleared(tmp_path):
     )
     assert second.config["SNIPEIT_CUSTOM_FIELD"] == ""
     assert second.extensions["store"].get_settings()["snipeit_custom_field"] == ""
+
+
+def test_settings_form_keeps_stored_values_in_both_languages(client, app):
+    app.config["IDENTITY_PROVIDER_NAME"] = "Identity Provider"
+    app.config["ORGANIZATION_NAME"] = "Settings Page"
+    admin_login(client)
+    for language, heading in (
+        ("en", "Application settings"),
+        ("pl", "Ustawienia aplikacji"),
+    ):
+        client.get(f"/language/{language}?next=/admin/settings")
+        body = client.get("/admin/settings").get_data(as_text=True)
+        assert heading in body
+        assert 'name="identity_provider_name" value="Identity Provider"' in body
+        assert 'name="organization_name" value="Settings Page"' in body
+
+
+def test_operator_steps_are_localized_and_navigation_is_on_every_page(client):
+    admin_login(client)
+    for language, step, navigation in (
+        ("en", "Choose recipient or return status", "Operation history"),
+        ("pl", "Wybierz odbiorcę lub status zwrotu", "Historia operacji"),
+    ):
+        client.get(f"/language/{language}?next=/")
+        assert step in client.get("/").get_data(as_text=True)
+        for path in ("/", "/operator/logs", "/admin/settings", "/operator/pairing-qr"):
+            assert navigation in client.get(path).get_data(as_text=True)
+
+
+@pytest.mark.parametrize(
+    ("primary", "expected"), [("#FFCD05", "#151515"), ("#102A6B", "#ffffff")]
+)
+def test_button_text_contrasts_with_the_configured_brand_color(
+    client, app, primary, expected
+):
+    app.config["PRIMARY_COLOR"] = primary
+    body = client.get("/login").get_data(as_text=True)
+    assert f"--on-primary:{expected}" in body

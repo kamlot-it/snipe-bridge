@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- redesign the desktop operator panel as one sheet with three numbered steps, so recipient search stays in view; terminal views are unchanged;
+- show the main navigation on the settings and QR pairing pages and mark the current page;
+- display the connected terminal ID and remove the Snipe-IT status dot, which was always green without a check;
+- stop pairing-status polling when a form is submitted, so a manual pairing is no longer occasionally lost;
+- keep text readable on buttons and the header with any configured brand color;
+- stop the Polish interface from translating stored values in the settings form (for example `Identity Provider`), recipient names, and search queries.
+
 ## 1.0.0-rc14
 
 - translate terminal batch quantities with correct English singular and plural forms (`1 ITEM`, `2 ITEMS`);

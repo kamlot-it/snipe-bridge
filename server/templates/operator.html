@@ -1,146 +1,119 @@
 {% extends "base.html" %}
 {% block title %}Panel operatora | Snipe Bridge{% endblock %}
+{# Barcode label moving out of (checkout) or into (return) the store; a stack means a batch. #}
+{% macro operation_icon(direction, batch) -%}
+<svg class="operation-icon" width="76" height="44" viewBox="0 0 76 44" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+  <g{% if direction == 'in' %} transform="translate(32 0)"{% endif %}>
+    {% if batch %}<path d="M8 8V3h35v25h-5M4 13V8h34v25h-5"/><rect x="1" y="13" width="32" height="26"/><path d="M7 19v14M12 19v14M20 19v14M27 19v14"/><path d="M16 19v14" stroke-width="3"/>{% else %}<rect x="1" y="9" width="38" height="26"/><path d="M8 15v14M13 15v14M22 15v14M27 15v14M32 15v14"/><path d="M17.5 15v14" stroke-width="3"/>{% endif %}
+  </g>
+  {% if direction == 'out' %}<path d="M50 22h23M65 14l8 8-8 8" stroke-width="3"/>{% else %}<path d="M26 22H3M11 14l-8 8 8 8" stroke-width="3"/>{% endif %}
+</svg>
+{%- endmacro %}
+{% macro operation_choice(target_mode, target_batch, title, description) -%}
+<a class="operation-choice"{% if mode == target_mode and batch_mode == target_batch %} aria-current="true"{% endif %} href="{{ url_for('operator_panel', mode=target_mode, batch='1' if target_batch else '0') }}#step-3">
+  {{ operation_icon('out' if target_mode == 'checkout' else 'in', target_batch) }}
+  <span><strong>{{ title }}</strong><small>{{ description }}</small></span>
+</a>
+{%- endmacro %}
+{% macro manual_code() -%}
+<details class="fallback-pairing">
+  <summary class="secondary-button">{% if using_active_terminal %}Połącz kodem ręcznym{% else %}Wpisz kod ręcznie{% endif %}</summary>
+  <form method="post" action="{{ url_for('operator_pair_code_setup') }}" class="code-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="pair_code">Sześciocyfrowy kod widoczny na terminalu</label>
+    <input class="pair-input" id="pair_code" name="pair_code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
+    <button class="secondary-button" type="submit">Sprawdź kod</button>
+  </form>
+</details>
+{%- endmacro %}
 {% block content %}
-<section class="hero-row">
-  <div>
-    <p class="eyebrow">Panel operatora</p>
-    <h1>Wydanie lub zwrot sprzętu</h1>
-    <p class="lede">Najpierw połącz terminal kodem QR. Potem wybierz operację, tryb i odbiorcę. Aktywny terminal możesz przełączać bez ponownego parowania.</p>
-  </div>
-  <div class="status-card">
-    <span class="status-dot"></span>
-    <div><strong>Snipe-IT</strong><small>{{ base_url }}</small></div>
-    <div class="status-actions">
-      <form method="post" action="{{ url_for('operator_test') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="secondary-button compact" type="submit">Test połączenia</button>
-      </form>
-      <a class="secondary-button compact snipe-button" href="{{ base_url }}/" target="_blank" rel="noopener">Przejdź do Snipe-IT</a>
-    </div>
+<section class="page-head">
+  <h1>Wydanie lub zwrot sprzętu</h1>
+  <div class="page-actions">
+    <span class="snipe-address">{{ base_url }}</span>
+    <form method="post" action="{{ url_for('operator_test') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="secondary-button compact" type="submit">Test połączenia</button>
+    </form>
+    <a class="secondary-button compact" href="{{ base_url }}/" target="_blank" rel="noopener">Przejdź do Snipe-IT</a>
   </div>
 </section>
 
-<section class="card code-card{% if using_active_terminal %} active-terminal-card{% else %} pairing-code-card{% endif %}">
-  {% if using_active_terminal %}
-    <div class="code-copy">
-      <p class="step">Krok 1</p>
-      <h2>Terminal jest już połączony</h2>
-      <p class="active-terminal-id">ID: <span>{{ active_terminal.terminal_id }}</span></p>
-    </div>
-    <div class="active-pairing-actions">
-      <form method="post" action="{{ url_for('operator_create_pair_request') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="primary-button active-qr-button" type="submit">Połącz inny terminal kodem QR</button>
-      </form>
-      <details class="fallback-pairing active-fallback">
-        <summary>Połącz kodem ręcznym</summary>
-        <form method="post" action="{{ url_for('operator_pair_code_setup') }}" class="code-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <label for="pair_code">Sześciocyfrowy kod widoczny na terminalu</label>
-          <input class="pair-input" id="pair_code" name="pair_code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
-          <button class="secondary-button" type="submit">Sprawdź kod</button>
-        </form>
-      </details>
-    </div>
-  {% else %}
-    <div class="pairing-copy-column">
-      <div class="code-copy">
-        <p class="step">Krok 1</p>
-        <h2>{% if replacement_pending %}Połącz inny terminal{% else %}Połącz terminal{% endif %}</h2>
-        {% if replacement_pending %}
-          <p class="step-description">Zeskanuj QR nowym terminalem. Dotychczasowy terminal pozostaje aktywny, dopóki nowe parowanie nie zakończy się poprawnie.</p>
-        {% else %}
-          <p class="step-description">Zeskanuj widoczny kod QR terminalem. Po udanym parowaniu wybierzesz operację, tryb oraz odbiorcę.</p>
-        {% endif %}
+<ol class="sheet workflow">
+  <li class="workflow-step {% if using_active_terminal %}step-done{% else %}step-current{% endif %}">
+    <span class="step-mark" aria-hidden="true">1</span>
+    <div class="step-body">
+    {% if using_active_terminal %}
+      <div class="connected">
+        <div>
+          <h2>Terminal jest już połączony</h2>
+          <p class="terminal-id">ID: <span data-no-localize>{{ active_terminal.terminal_id }}</span></p>
+        </div>
+        <div class="connected-actions">
+          <form method="post" action="{{ url_for('operator_create_pair_request') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="secondary-button" type="submit">Połącz inny terminal kodem QR</button>
+          </form>
+          {{ manual_code() }}
+        </div>
       </div>
-      <details class="fallback-pairing">
-        <summary>Wpisz kod ręcznie</summary>
-        <form method="post" action="{{ url_for('operator_pair_code_setup') }}" class="code-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <label for="pair_code">Sześciocyfrowy kod widoczny na terminalu</label>
-          <input class="pair-input" id="pair_code" name="pair_code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
-          <button class="secondary-button" type="submit">Sprawdź kod</button>
-        </form>
-      </details>
-      <div class="inline-status inline-status-qr">{% if replacement_pending %}Oczekiwanie na nowy terminal. Obecna sesja nie została przerwana.{% else %}Połącz terminal, aby odblokować wybór operacji.{% endif %}</div>
-      {% if replacement_pending %}
-        <form method="post" action="{{ url_for('operator_pairing_qr_cancel') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="secondary-button compact" type="submit">Anuluj zmianę terminala</button>
-        </form>
+    {% else %}
+      <div class="pairing">
+        <img class="pairing-qr" src="{{ url_for('operator_pairing_qr_image', token=pairing_token) }}" width="264" height="264" alt="Jednorazowy kod QR parowania terminala">
+        <div class="pairing-copy">
+          <h2>{% if replacement_pending %}Połącz inny terminal{% else %}Połącz terminal{% endif %}</h2>
+          {% if replacement_pending %}
+            <p>Zeskanuj QR nowym terminalem. Dotychczasowy terminal pozostaje aktywny, dopóki nowe parowanie nie zakończy się poprawnie.</p>
+          {% else %}
+            <p>Zeskanuj widoczny kod QR terminalem. Po udanym parowaniu wybierzesz operację, tryb oraz odbiorcę.</p>
+          {% endif %}
+          <div class="inline-status inline-status-qr">{% if replacement_pending %}Oczekiwanie na nowy terminal. Obecna sesja nie została przerwana.{% else %}Oczekiwanie na terminal…{% endif %}</div>
+          <p class="field-help">Kod jest jednorazowy. Wygaśnie za <span id="qr-countdown">{{ pairing_expires_in }}</span> s.</p>
+          {{ manual_code() }}
+          {% if replacement_pending %}
+            <form method="post" action="{{ url_for('operator_pairing_qr_cancel') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="secondary-button" type="submit">Anuluj zmianę terminala</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+    </div>
+  </li>
+
+  <li class="workflow-step {% if not using_active_terminal %}step-locked{% elif mode %}step-done{% else %}step-current{% endif %}">
+    <span class="step-mark" aria-hidden="true">2</span>
+    <div class="step-body">
+      <h2>Wybierz operację</h2>
+      {% if using_active_terminal %}
+        <div class="operation-grid">
+          {{ operation_choice('checkout', false, 'Wydanie pojedyncze', 'Wybierz odbiorcę i wydawaj po jednym urządzeniu.') }}
+          {{ operation_choice('checkout', true, 'Masowe wydanie', 'Zeskanuj listę urządzeń i zatwierdź ją jedną akcją.') }}
+          {{ operation_choice('checkin', false, 'Zwrot pojedynczy', 'Zwracaj sprzęt pojedynczo do magazynu.') }}
+          {{ operation_choice('checkin', true, 'Masowy zwrot', 'Zeskanuj wiele urządzeń i przyjmij całą listę.') }}
+        </div>
+      {% else %}
+        <p class="muted">Najpierw połącz terminal. Po zeskanowaniu QR lub wpisaniu kodu odblokujemy wybór operacji i odbiorcy.</p>
       {% endif %}
     </div>
-    <div class="inline-qr-card">
-      <img src="{{ url_for('operator_pairing_qr_image', token=pairing_token) }}" width="192" height="192" alt="Jednorazowy kod QR parowania terminala">
-      <strong>Zeskanuj QR terminalem</strong>
-      <small>Kod jest jednorazowy. Wygaśnie za <span id="qr-countdown">{{ pairing_expires_in }}</span> s.</small>
-    </div>
-  {% endif %}
-</section>
+  </li>
 
-{% if using_active_terminal %}
-<section class="operation-section">
-  <div class="section-heading">
-    <div>
-      <p class="step">Krok 2</p>
-      <h2>Wybierz operację</h2>
-      <p class="step-description">Wybierz wydanie albo zwrot oraz zdecyduj, czy pracujesz pojedynczo, czy na liście urządzeń.</p>
-    </div>
-  </div>
-  <div class="operation-grid">
-    <a class="operation-choice checkout-choice{% if mode == 'checkout' and not batch_mode %} active{% endif %}" href="{{ url_for('operator_panel', mode='checkout', batch='0') }}#step-3">
-      <span class="operation-icon">→</span>
-      <span><strong>Wydanie pojedyncze</strong><small>Wybierz odbiorcę i wydawaj po jednym urządzeniu.</small></span>
-    </a>
-    <a class="operation-choice checkout-choice{% if mode == 'checkout' and batch_mode %} active{% endif %}" href="{{ url_for('operator_panel', mode='checkout', batch='1') }}#step-3">
-      <span class="operation-icon operation-icon-multi" aria-hidden="true">
-        <span class="operation-arrow-row">→</span>
-        <span class="operation-arrow-row">→</span>
-      </span>
-      <span><strong>Masowe wydanie</strong><small>Zeskanuj listę urządzeń i zatwierdź ją jedną akcją.</small></span>
-    </a>
-    <a class="operation-choice checkin-choice{% if mode == 'checkin' and not batch_mode %} active{% endif %}" href="{{ url_for('operator_panel', mode='checkin', batch='0') }}#step-3">
-      <span class="operation-icon">←</span>
-      <span><strong>Zwrot pojedynczy</strong><small>Zwracam sprzęt pojedynczo do magazynu.</small></span>
-    </a>
-    <a class="operation-choice checkin-choice{% if mode == 'checkin' and batch_mode %} active{% endif %}" href="{{ url_for('operator_panel', mode='checkin', batch='1') }}#step-3">
-      <span class="operation-icon operation-icon-multi" aria-hidden="true">
-        <span class="operation-arrow-row">←</span>
-        <span class="operation-arrow-row">←</span>
-      </span>
-      <span><strong>Masowy zwrot</strong><small>Zeskanuj wiele urządzeń i przyjmij całą listę.</small></span>
-    </a>
-  </div>
-</section>
-
-{% if mode == 'checkout' %}
-  <section class="card flow-card checkout-flow" id="step-3">
-    <div class="flow-copy">
-      <div class="section-heading flow-heading">
-        <div>
-          <p class="step">Krok 3</p>
-          <h2>Wybierz odbiorcę</h2>
-          <p class="step-description">Wskaż nazwisko lub adres e-mail osoby, której wypożyczasz sprzęt.</p>
-        </div>
-        <span class="mode-pill">{% if batch_mode %}Masowe wydanie{% else %}Wydanie{% endif %}</span>
-      </div>
+  <li class="workflow-step {% if mode %}step-current{% else %}step-locked{% endif %}" id="step-3">
+    <span class="step-mark" aria-hidden="true">3</span>
+    <div class="step-body">
+    {% if mode == 'checkout' %}
+      <h2>Wybierz odbiorcę</h2>
+      <p class="muted">Wskaż nazwisko lub adres e-mail osoby, której wypożyczasz sprzęt.</p>
       <form method="get" action="{{ url_for('operator_panel') }}#step-3" class="search-form">
         <input type="hidden" name="mode" value="checkout">
         <input type="hidden" name="batch" value="{% if batch_mode %}1{% else %}0{% endif %}">
         <label for="q">Nazwisko, e-mail lub login</label>
         <div class="search-row">
-          <input id="q" name="q" value="{{ query }}" placeholder="np. jan.kowalski" required autofocus>
-          <button class="primary-button" type="submit">Szukaj</button>
+          <input data-no-localize id="q" name="q" value="{{ query }}" placeholder="np. jan.kowalski" required autofocus>
+          <button class="{% if users %}secondary{% else %}primary{% endif %}-button" type="submit">Szukaj</button>
         </div>
       </form>
-    </div>
-    <div class="recipient-results">
-      <div class="results-head">
-        <div>
-          <p class="step">Użytkownicy Snipe-IT</p>
-          <h2>{% if query %}Wybierz właściwą osobę{% else %}Wyszukaj odbiorcę{% endif %}</h2>
-        </div>
-      </div>
       {% if users %}
         <div class="user-list">
           {% for user in users %}
@@ -150,63 +123,40 @@
               <input type="hidden" name="operation" value="checkout">
               <input type="hidden" name="batch_mode" value="{% if batch_mode %}1{% else %}0{% endif %}">
               <input type="hidden" name="user_id" value="{{ user.id }}">
-              <span class="avatar">{{ user_display_name(user)[:1] | upper }}</span>
-              <span class="user-main">
-                <strong>{{ user_display_name(user) }}</strong>
-                <small>{{ user.email or user.username or 'Brak adresu e-mail' }}</small>
-              </span>
+              <div class="user-main">
+                <strong><span data-no-localize>{{ user_display_name(user) }}</span></strong>
+                <small>{% if user.email or user.username %}<span data-no-localize>{{ user.email or user.username }}</span>{% else %}Brak adresu e-mail{% endif %}</small>
+              </div>
               <span class="user-meta">ID {{ user.id }}</span>
-              <button class="primary-button compact" type="submit">Wybierz i rozpocznij</button>
+              <button class="primary-button" type="submit">Wybierz i rozpocznij</button>
             </form>
           {% endfor %}
         </div>
       {% elif query %}
-        <div class="empty-state compact-empty">Brak użytkowników pasujących do „{{ query }}”.</div>
-      {% else %}
-        <div class="empty-state compact-empty">Lista pojawi się po wyszukaniu nazwiska lub adresu e-mail.</div>
+        <p class="empty-state">Brak użytkowników pasujących do „<span data-no-localize>{{ query }}</span>”.</p>
       {% endif %}
+    {% elif mode == 'checkin' %}
+      <h2>Ustaw sposób przyjęcia</h2>
+      <p class="muted">Nie wybierasz osoby. Po skanie terminal pokaże, komu sprzęt jest obecnie przypisany.</p>
+      <form method="post" action="{{ url_for('operator_reconfigure') }}" class="return-setup-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="terminal_id" value="{{ active_terminal.terminal_id }}">
+        <input type="hidden" name="operation" value="checkin">
+        <input type="hidden" name="batch_mode" value="{% if batch_mode %}1{% else %}0{% endif %}">
+        <label for="return_choice">Status po przyjęciu</label>
+        <select id="return_choice" name="return_choice">
+          <option value="ready" selected>Gotowy do wydania</option>
+          <option value="service">Oczekujące · Wymaga serwisu</option>
+        </select>
+        <p class="field-help">Zwrot jest możliwy tylko dla przypisanego sprzętu ze statusem „Wydane” albo „Gotowy do wydania” i meta statusem „Przypisany”.</p>
+        <button class="primary-button" type="submit">Rozpocznij zwrot</button>
+      </form>
+    {% else %}
+      <h2>Wybierz odbiorcę lub status zwrotu</h2>
+    {% endif %}
     </div>
-  </section>
-{% elif mode == 'checkin' %}
-  <section class="card flow-card return-flow" id="step-3">
-    <div class="flow-copy">
-      <div class="section-heading flow-heading">
-        <div>
-          <p class="step">Krok 3</p>
-          <h2>Ustaw sposób przyjęcia</h2>
-          <p class="step-description">Nie wybierasz osoby. Po skanie terminal pokaże, komu sprzęt jest obecnie przypisany.</p>
-        </div>
-        <span class="mode-pill return-mode">{% if batch_mode %}Masowy zwrot{% else %}Zwrot{% endif %}</span>
-      </div>
-    </div>
-    <form method="post" action="{{ url_for('operator_reconfigure') }}" class="return-setup-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="terminal_id" value="{{ active_terminal.terminal_id }}">
-      <input type="hidden" name="operation" value="checkin">
-      <input type="hidden" name="batch_mode" value="{% if batch_mode %}1{% else %}0{% endif %}">
-      <label for="return_choice">Status po przyjęciu</label>
-      <select id="return_choice" name="return_choice">
-        <option value="ready" selected>Gotowy do wydania</option>
-        <option value="service">Oczekujące · Wymaga serwisu</option>
-      </select>
-      <p class="field-help">Zwrot jest możliwy tylko dla przypisanego sprzętu ze statusem „Wydane” albo „Gotowy do wydania” i meta statusem „Przypisany”.</p>
-      <button class="primary-button" type="submit">Rozpocznij zwrot</button>
-    </form>
-  </section>
-{% else %}
-  <section class="card choice-hint" id="step-3">
-    <p>Wybierz powyżej wydanie pojedyncze, masowe wydanie, zwrot pojedynczy albo masowy zwrot.</p>
-  </section>
-{% endif %}
-{% else %}
-  <section class="card locked-step">
-    <div>
-      <p class="step">Krok 2</p>
-      <h2>Wybierz operację</h2>
-      <p class="step-description">Najpierw połącz terminal. Po zeskanowaniu QR lub wpisaniu kodu odblokujemy wybór operacji i odbiorcy.</p>
-    </div>
-  </section>
-{% endif %}
+  </li>
+</ol>
 
 {% if not using_active_terminal %}
 <script>
@@ -214,18 +164,26 @@
   var remaining = {{ pairing_expires_in }};
   var countdown = document.getElementById('qr-countdown');
 
+  // A status response arriving after a form is sent would restore the previous
+  // session cookie and drop the new pairing, so submitting ends the polling.
+  var polling = new AbortController();
+  document.addEventListener('submit', function () { polling.abort(); });
+
   function updateCountdown() {
     if (remaining > 0) { remaining -= 1; }
     if (countdown) { countdown.textContent = remaining; }
   }
 
   function pollPairing() {
+    if (polling.signal.aborted) { return; }
     fetch('{{ url_for('operator_pairing_qr_status') }}', {
       credentials: 'same-origin',
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: polling.signal
     }).then(function (response) {
       return response.json();
     }).then(function (body) {
+      if (polling.signal.aborted) { return; }
       if (body.status === 'paired') {
         window.location.replace('{{ url_for('operator_panel') }}');
         return;
