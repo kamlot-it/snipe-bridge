@@ -5,15 +5,13 @@
 {% block messages %}{% endblock %}
 {% block content %}
 <div class="login-grid">
+  <div class="login-tools">{% include "_theme.html" %}<div class="language-switch" aria-label="Language"><a{% if app_language == 'pl' %} class="active" aria-current="true"{% endif %} href="{{ url_for('set_language', language='pl', next=request.path) }}">PL</a><a{% if app_language == 'en' %} class="active" aria-current="true"{% endif %} href="{{ url_for('set_language', language='en', next=request.path) }}">EN</a></div></div>
   <section class="login-brand">
     <span data-no-localize><img class="login-logo blur-up" style="--placeholder:url('{{ logo_placeholder() }}')" src="{{ url_for('branding_logo') }}" alt="{{ organization_name }}" draggable="false" onload="this.classList.remove('blur-up')" onerror="this.classList.remove('blur-up')"></span>
-    <div>
-      <h1>{{ app_name }}</h1>
-      {% if login_description_enabled and login_description %}<p><span data-no-localize>{{ login_description }}</span></p>{% endif %}
-    </div>
+    <h1>{{ app_name }}</h1>
+    {% if login_description_enabled and login_description %}<p><span data-no-localize>{{ login_description }}</span></p>{% endif %}
   </section>
   <section class="login-panel">
-    <div class="language-switch" aria-label="Language"><a{% if app_language == 'pl' %} class="active" aria-current="true"{% endif %} href="{{ url_for('set_language', language='pl', next=request.path) }}">PL</a><a{% if app_language == 'en' %} class="active" aria-current="true"{% endif %} href="{{ url_for('set_language', language='en', next=request.path) }}">EN</a></div>
     <h2>{{ tr('login_title') }}</h2>
     {% include "_messages.html" %}
     {% if identity_enabled %}

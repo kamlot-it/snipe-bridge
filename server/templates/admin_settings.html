@@ -8,15 +8,17 @@
 {%- endmacro %}
 {% block content %}
 <section class="page-head">
-  <div>
-    <h1>Application settings</h1>
-    <p class="muted">Branding, Snipe-IT, and identity provider settings are stored in the application data volume and applied immediately.</p>
-  </div>
+  <h1>Application settings</h1>
 </section>
-<form class="sheet" method="post" enctype="multipart/form-data" autocomplete="off">
+<div class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="branding" aria-controls="branding">Branding</button>
+  <button type="button" role="tab" data-tab="snipe-it" aria-controls="snipe-it">Snipe-IT</button>
+  <button type="button" role="tab" data-tab="identity" aria-controls="identity">Identity provider</button>
+</div>
+<form class="settings" id="settings-form" method="post" enctype="multipart/form-data" autocomplete="off">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
-  <section class="settings-section">
+  <section class="settings-section" id="branding">
     <h2>Branding</h2>
     <div class="settings-fields">
     <label>Application name<input data-no-localize name="app_name" value="{{ settings.app_name }}" maxlength="120" required></label>
@@ -33,11 +35,11 @@
     {% endif %}
     <label class="wide">Logo (PNG, JPEG, GIF or WebP; max. 2 MB)<input type="file" name="logo" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <label><span class="color-label">Primary <span class="info-tip" tabindex="0" aria-label="Main color used for buttons, active controls, borders, and highlights.">i<span class="info-popup">Main color used for buttons, active controls, borders, and highlights.</span></span></span><input type="color" name="primary_color" value="{{ settings.primary_color }}"></label>
-      <label><span class="color-label">Header <span class="info-tip" tabindex="0" aria-label="Background color of the operator and terminal headers.">i<span class="info-popup">Background color of the operator and terminal headers.</span></span></span><input type="color" name="header_color" value="{{ settings.header_color }}"></label>
+      <label><span class="color-label">Header <span class="info-tip" tabindex="0" aria-label="Background color of the header on the terminal.">i<span class="info-popup">Background color of the header on the terminal.</span></span></span><input type="color" name="header_color" value="{{ settings.header_color }}"></label>
     </div>
   </section>
 
-  <section class="settings-section">
+  <section class="settings-section" id="snipe-it">
     <h2>Snipe-IT</h2>
     <div class="settings-fields">
     <label>Base URL<input data-no-localize type="url" name="snipeit_base_url" value="{{ settings.snipeit_base_url }}" placeholder="https://snipe.example.org" required></label>
@@ -49,10 +51,11 @@
     <label>Ready status{{ status_select('snipeit_status_ready', settings.snipeit_status_ready) }}</label>
     <label>Service status{{ status_select('snipeit_status_service', settings.snipeit_status_service) }}</label>
     <button class="secondary-button" type="submit" formaction="{{ url_for('admin_refresh_statuses') }}" formmethod="post">Refresh status list</button>
+    <button class="secondary-button" type="submit" form="connection-test">Test połączenia</button>
     </div>
   </section>
 
-  <section class="settings-section">
+  <section class="settings-section" id="identity">
     <h2>Identity provider</h2>
     <div class="settings-fields">
     <label>Provider<select id="identity-provider-type" name="identity_provider_type">{% for value, label in [('google','Google Workspace'),('microsoft','Microsoft Entra ID'),('keycloak','Keycloak'),('authentik','Authentik'),('okta','Okta'),('generic','Generic OpenID Connect')] %}<option value="{{ value }}"{% if settings.identity_provider_type == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
@@ -71,7 +74,15 @@
     <label><span class="color-label">Administrator groups <span class="info-tip" tabindex="0" aria-label="Members of these identity-provider groups receive administrator access. ADMIN_EMAILS and local administrator login remain supported.">i<span class="info-popup">Members of these identity-provider groups receive administrator access. ADMIN_EMAILS and local administrator login remain supported.</span></span></span><input data-no-localize name="oidc_admin_groups" value="{{ settings.oidc_admin_groups }}" placeholder="snipe-bridge-admins"></label>
     </div>
   </section>
-  <div class="settings-actions"><button class="primary-button" type="submit">Save settings</button></div>
+  <div class="bar"><div>
+    <p class="bar-hint"><span>Zmiany działają od razu po zapisaniu.</span></p>
+    <button class="primary-button" type="submit">Save settings</button>
+  </div></div>
+</form>
+<form method="post" action="{{ url_for('operator_test') }}" id="connection-test">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
+  <input type="hidden" name="return_to" value="settings">
 </form>
 <script>
 (function () {

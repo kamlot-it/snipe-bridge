@@ -19,7 +19,7 @@ The interface language follows your user session. Before pairing, the terminal l
 
 ## 2. Pair the terminal
 
-The operator panel shows a single-use QR code in step 1.
+The operator panel shows a single-use QR code.
 
 ![Operator panel with pairing QR](images/operator.png)
 
@@ -35,7 +35,7 @@ The QR expires after a short time and can only be used once. Generate a new QR i
 
 ## 3. Choose an operation
 
-After pairing, choose one of four workflows in step 2:
+After pairing, choose one of four workflows. They are always in the menu on the left:
 
 - **Checkout** — one asset at a time;
 - **Batch checkout** — multiple assets, one final confirmation;
@@ -46,7 +46,7 @@ The selected screen is sent to the paired terminal automatically.
 
 ## 4. Checkout
 
-In step 3, search for the recipient by name or e-mail and select the correct Snipe-IT user. Continue on the terminal:
+Search for the recipient by name or e-mail and select the correct Snipe-IT user. The button then repeats the name, for example **Check out to: Alex Morgan**. Check it and press it. Continue on the terminal:
 
 1. Scan an Asset Tag, serial number, configured additional tag, or Snipe-IT asset QR.
 2. Verify the category, manufacturer/model, optional asset name, Asset Tag, serial number, and recipient.
@@ -86,9 +86,9 @@ A completed batch clears the terminal list. Success, warning/duplicate, and erro
 
 Use the operator panel to select another workflow. The terminal should load the new screen automatically. Do not scan during the brief loading state. If the terminal remains on the previous workflow, wait for its refresh interval; only then use a manual refresh.
 
-Starting an operation shows a message with **Undo** for about 8 seconds. Undo restores the previous operation, recipient, and scanned list. It is refused when the terminal was used after the change.
+After an operation starts, the panel shows what the terminal is set to do. **Undo** is available there for 30 seconds, until the terminal is used. It restores the previous operation, recipient, and scanned list.
 
-On a computer, **Alt+1** to **Alt+4** select the four operations. The key is shown on each operation.
+On a computer, **Alt+1** to **Alt+4** select the four operations. The key is shown next to each operation. The switch at the bottom of the menu selects the light theme, the dark theme, or the same theme as the system.
 
 ## 8. End the session
 

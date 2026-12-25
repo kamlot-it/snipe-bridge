@@ -17,7 +17,7 @@ Avoid using a personal administrator token. Record token ownership and rotation 
 
 ## Status mappings
 
-Open **Settings**, enter a valid Snipe-IT URL/token, and choose **Refresh status list**. The application reports success, warning, or failure in a temporary popup.
+Open the **Snipe-IT** tab in **Settings**, enter a valid Snipe-IT URL/token, and choose **Refresh status list**. **Test connection** on the same tab checks the saved values. The application reports success, warning, or failure in a temporary popup.
 
 Select:
 
@@ -33,7 +33,7 @@ These are Snipe-IT labels and are intentionally not translated. If a configured 
 
 ## Branding and language
 
-Administrators can set application name, organization, terminal title, primary/header colors, sign-in descriptions, and a logo. Accepted logo formats are PNG, JPEG, GIF, and WebP, up to 2 MB. The displayed logo is non-draggable and its context menu is suppressed in the UI, but any image delivered to a browser should still be considered publicly retrievable.
+Administrators can set application name, organization, terminal title, the primary color, the terminal header color, sign-in descriptions, and a logo. Accepted logo formats are PNG, JPEG, GIF, and WebP, up to 2 MB. The displayed logo is non-draggable and its context menu is suppressed in the UI, but any image delivered to a browser should still be considered publicly retrievable.
 
 English and Polish are supported. A signed-in user's selection controls their panel and is propagated to the paired terminal. Unpaired sign-in and terminal pages have their own language selectors.
 

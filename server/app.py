@@ -446,6 +446,12 @@ def create_app(
         catalog = TRANSLATIONS.get(language, TRANSLATIONS["en"])
         return catalog.get(key, TRANSLATIONS["en"].get(key, key))
 
+    def connected_terminal() -> dict[str, Any] | None:
+        """The operator's paired terminal, for the menu on every page."""
+        terminal_id = str(session.get("active_terminal_id") or "")
+        terminal = store.get_terminal(terminal_id) if terminal_id else None
+        return terminal if terminal and terminal["is_paired"] else None
+
     logo_placeholders: dict[tuple[str, int], str] = {}
 
     def logo_placeholder() -> str:
@@ -489,6 +495,8 @@ def create_app(
             "custom_logo_available": logo_path.is_file(),
             "tr": translate,
             "logo_placeholder": logo_placeholder,
+            "snipe_url": app.config["SNIPEIT_BASE_URL"],
+            "connected_terminal": connected_terminal,
             "new_request_key": lambda: secrets.token_hex(16),
             "operator_is_admin": operator_is_admin(),
             "login_description_enabled": setting_enabled(
@@ -1503,6 +1511,12 @@ def create_app(
         using_active_terminal = active_terminal is not None and not pairing_token
         if not using_active_terminal or mode not in {"checkout", "checkin"}:
             mode = ""
+        # With no choice in progress, show what the terminal is set to do now.
+        running = (
+            using_active_terminal
+            and not mode
+            and active_terminal["operation_mode"] in {"checkout", "checkin"}
+        )
         if mode == "checkout" and query:
             try:
                 users = snipe.search_users(query)
@@ -1517,13 +1531,18 @@ def create_app(
             query=query,
             mode=mode,
             batch_mode=batch_mode,
+            running=running,
+            shown_mode=active_terminal["operation_mode"] if running else mode,
+            shown_batch=bool(active_terminal["batch_mode"]) if running else batch_mode,
+            undo_seconds=(
+                undo_seconds_left(active_terminal["terminal_id"]) if running else 0
+            ),
             active_terminal=active_terminal,
             using_active_terminal=using_active_terminal,
             replacement_pending=replacement_pending,
             pairing_token=pairing_token,
             pairing_expires_in=pairing_expires_in,
             user_display_name=snipe.user_display_name,
-            base_url=app.config["SNIPEIT_BASE_URL"],
         )
 
     @app.post("/operator/pair-code")
@@ -1761,10 +1780,15 @@ def create_app(
                     message=success_message,
                 )
                 session["undo_token"] = undo_token
-                flash(success_message, "terminal-undo")
         except (ValueError, SnipeError) as exc:
             flash(str(exc), "error")
         return redirect(url_for("operator_panel"))
+
+    def undo_seconds_left(terminal_id: str) -> int:
+        undo_token = str(session.get("undo_token") or "")
+        if not undo_token:
+            return 0
+        return store.undo_seconds_left(terminal_id, undo_token, UNDO_TTL_SECONDS)
 
     @app.post("/operator/undo")
     @operator_required
@@ -1919,6 +1943,7 @@ def create_app(
             {
                 "status": "paired" if is_paired else "ended",
                 "terminal_id": terminal_id if is_paired else "",
+                "undo_seconds": undo_seconds_left(terminal_id) if is_paired else 0,
             }
         )
         response.headers["Cache-Control"] = "no-store"
@@ -1956,6 +1981,8 @@ def create_app(
             flash("Połączenie i wymagane statusy Snipe-IT są poprawne.", "success")
         except SnipeError as exc:
             flash(str(exc), "error")
+        if request.form.get("return_to") == "settings" and operator_is_admin():
+            return redirect(url_for("admin_settings"))
         return redirect(url_for("operator_panel"))
 
     @app.get("/operator/logs")

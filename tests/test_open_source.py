@@ -53,6 +53,10 @@ class SettingsSnipeStub:
     def get_status_label_exact(name):
         return {"id": 1, "name": name}
 
+    @staticmethod
+    def test_connection():
+        return None
+
 
 @pytest.fixture()
 def app(tmp_path):
@@ -288,9 +292,9 @@ def test_oidc_admin_group_grants_settings_access(client, app):
 
 def test_english_operator_and_terminal_do_not_mix_reported_phrases(client):
     operator = admin_login(client).get_data(as_text=True)
-    assert "Scan the displayed QR code with the terminal." in operator
+    assert "Scan this code with the terminal" in operator
     assert "The code is single-use. It expires in" in operator
-    assert "Connect the terminal first." in operator
+    assert "Then you choose an operation in the menu." in operator
     assert "Connect terminal, aby" not in operator
     terminal = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
     assert "SCAN PAIRING QR" in terminal
@@ -900,8 +904,8 @@ def test_settings_form_keeps_stored_values_in_both_languages(client, app):
 def test_operator_steps_are_localized_and_navigation_is_on_every_page(client):
     admin_login(client)
     for language, step, navigation in (
-        ("en", "Choose recipient or return status", "Operation history"),
-        ("pl", "Wybierz odbiorcę lub status zwrotu", "Historia operacji"),
+        ("en", "Scan this code with the terminal", "Operation history"),
+        ("pl", "Zeskanuj ten kod terminalem", "Historia operacji"),
     ):
         client.get(f"/language/{language}?next=/")
         assert step in client.get("/").get_data(as_text=True)
@@ -1008,7 +1012,9 @@ def test_undo_never_discards_work_started_on_the_terminal(client, app):
     store.add_batch_item(terminal_id, {"asset": {"id": 64}})
     client.get("/language/pl?next=/")
     page = client.get("/").get_data(as_text=True)
-    assert ">Cofnij<" in page
+    assert "Teraz skanuj terminalem" in page
+    assert ">Cofnij<" not in page
+    # A page opened earlier may still offer it, so the server has to refuse too.
     response = client.post(
         "/operator/undo", data={"csrf_token": csrf(page)}, follow_redirects=True
     )
@@ -1019,7 +1025,7 @@ def test_undo_never_discards_work_started_on_the_terminal(client, app):
 
 def test_history_filters_are_localized(client):
     admin_login(client)
-    for language, label in (("en", "Show filters"), ("pl", "Pokaż filtry")):
+    for language, label in (("en", ">Filters<"), ("pl", ">Filtry<")):
         client.get(f"/language/{language}?next=/operator/logs")
         assert label in client.get("/operator/logs").get_data(as_text=True)
 
@@ -1039,3 +1045,50 @@ def test_operator_pages_load_nothing_from_outside_the_installation(client, app):
         for address in re.findall(r"url\(\"([^\"]+)", sheet.read_text("utf-8")):
             if not address.startswith("data:"):
                 assert (sheet.parent / address).is_file(), address
+
+
+def test_panel_shows_what_the_terminal_is_set_to_do(client, app):
+    terminal_id, body = paired_operator(client, app)
+    assert "Choose operation" in body
+    app.extensions["store"].reconfigure_terminal_checkout(
+        terminal_id, 7, "Status Page", "status@example.org", "root", batch_mode=True
+    )
+    for language, heading, operation in (
+        ("en", "Now scan with the terminal", "Batch checkout"),
+        ("pl", "Teraz skanuj terminalem", "Masowe wydanie"),
+    ):
+        client.get(f"/language/{language}?next=/")
+        page = client.get("/").get_data(as_text=True)
+        assert heading in page and f"<dd>{operation}</dd>" in page
+        # The recipient is data, even when it looks like interface text.
+        assert "Status Page" in page
+        current = re.findall(r'aria-current="page" href="([^"]+)"', page)
+        assert current == ["/?mode=checkout&amp;batch=1"]
+
+
+def test_undo_time_runs_out(client, app, monkeypatch):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    start_return(client, terminal_id, body, "a" * 32)
+    assert client.get("/operator/active-terminal/status").json["undo_seconds"] > 0
+    created_at = store.get_terminal(terminal_id)["updated_at"]
+    monkeypatch.setattr("server.storage.time.time", lambda: created_at + 31)
+    assert client.get("/operator/active-terminal/status").json["undo_seconds"] == 0
+
+
+def test_operations_are_unavailable_until_a_terminal_is_paired(client, app):
+    admin_login(client)
+    for path in ("/", "/operator/logs"):
+        page = client.get(path).get_data(as_text=True)
+        assert page.count('aria-disabled="true"') == 4
+        assert "mode=checkout" not in page
+    paired_operator(client, app)
+    assert "mode=checkout" in client.get("/operator/logs").get_data(as_text=True)
+
+
+def test_connection_test_returns_to_the_page_it_was_started_from(client):
+    admin_login(client)
+    token = csrf(client.get("/admin/settings").get_data(as_text=True))
+    for data, target in (({}, "/"), ({"return_to": "settings"}, "/admin/settings")):
+        response = client.post("/operator/test", data={"csrf_token": token, **data})
+        assert response.headers["Location"] == target

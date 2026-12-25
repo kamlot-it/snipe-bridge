@@ -1,0 +1,4 @@
+{% from "_icons.html" import icon %}
+<div class="theme-switch" role="group" aria-label="Motyw">
+  {% for value, name, symbol in (('light', 'Jasny', 'sun'), ('dark', 'Ciemny', 'moon'), ('system', 'Jak w systemie', 'desktop')) %}<button type="button" data-theme-choice="{{ value }}" aria-pressed="false" title="{{ name }}" aria-label="{{ name }}">{{ icon(symbol) }}</button>{% endfor %}
+</div>

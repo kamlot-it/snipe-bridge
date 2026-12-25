@@ -1035,6 +1035,26 @@ class Store:
                 ),
             )
 
+    def undo_seconds_left(
+        self, terminal_id: str, undo_token: str, max_age_seconds: int
+    ) -> int:
+        """Time left to undo, or 0 once undo_reconfigure() would refuse."""
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT undo.created_at FROM terminal_undo AS undo
+                JOIN terminals USING (terminal_id)
+                WHERE terminal_id = ? AND token_hash = ? AND is_paired = 1
+                  AND operation_lock_token IS NULL
+                  AND terminals.updated_at = undo.created_at
+                  AND pending_asset_json IS NULL AND batch_assets_json IS NULL
+                """,
+                (terminal_id, self._undo_token_hash(undo_token)),
+            ).fetchone()
+        if not row:
+            return 0
+        return max(0, int(row["created_at"]) + max_age_seconds - int(time.time()))
+
     def undo_reconfigure(
         self, terminal_id: str, undo_token: str, max_age_seconds: int
     ) -> dict[str, Any] | None:

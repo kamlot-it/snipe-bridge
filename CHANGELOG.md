@@ -2,16 +2,19 @@
 
 ## Unreleased
 
-- redesign the desktop operator panel as one sheet with three numbered steps, so recipient search stays in view; terminal views are unchanged;
-- show the main navigation on the settings and QR pairing pages and mark the current page;
+- redesign the desktop operator panel around a permanent menu with the four operations, the history, the settings, and the terminal state; terminal views are unchanged;
+- select a recipient first and confirm with a button that repeats the name, such as `Check out to: Alex Morgan`;
+- keep showing what the terminal is set to do after an operation starts;
+- add light and dark themes that follow the system or a choice in the menu;
+- divide the settings into three tabs, move the Snipe-IT connection test there, and use the header color only on the terminal;
 - display the connected terminal ID and remove the Snipe-IT status dot, which was always green without a check;
 - stop pairing-status polling when a form is submitted, so a manual pairing is no longer occasionally lost;
 - run a double-tapped operator or settings form only once, so a second tap no longer clears a list that is already being scanned;
-- offer Undo after starting an operation; it restores the previous operation and its list, unless the terminal was used in the meantime;
+- offer Undo after starting an operation; it restores the previous operation and its list, unless the terminal was used in the meantime or 30 seconds have passed;
 - show the selected operation, cached results, and loading placeholders at once, then refresh them in the background;
 - add Alt+1 to Alt+4 for the four operations, a swipeable filter sheet on phones, larger tap areas, and page transitions;
 - serve the panel fonts from the application instead of Google Fonts, so the panel works without internet access;
-- keep text readable on buttons and the header with any configured brand color;
+- keep button text readable with any configured primary color;
 - stop the Polish interface from translating stored values in the settings form (for example `Identity Provider`), recipient names, and search queries.
 
 ## 1.0.0-rc14

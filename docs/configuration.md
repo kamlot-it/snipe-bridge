@@ -29,7 +29,7 @@ Set `REQUIRE_SECURE_CONFIG=true` in production to reject obvious insecure bootst
 | `LOGIN_DESCRIPTION_EN` | English default | English sign-in description. |
 | `SHOW_IDENTITY_CONFIG_WARNING` | `true` | Shows the missing-identity-provider warning on sign-in. |
 | `PRIMARY_COLOR` | `#FFCD05` | Main buttons and highlighted controls. |
-| `HEADER_COLOR` | `#202124` | Header background. Success/accent green is intentionally fixed. |
+| `HEADER_COLOR` | `#202124` | Header background on the terminal. Success/accent green is intentionally fixed. |
 | `LOGO_PATH` | `/data/branding/logo` | Persisted custom logo path prefix. |
 | `DEVICE_LABEL` | `Scanner-01` | Bootstrap label used for a terminal context. |
 

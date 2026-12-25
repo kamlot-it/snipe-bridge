@@ -1,12 +1,18 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Dziennik | Snipe Bridge{% endblock %}
+{% block view %}data-view="logs"{% endblock %}
+{% block shell_class %}shell-wide{% endblock %}
 {% block content %}
+{% set active_filters = filters.values()|select|list|length %}
 <section class="page-head">
   <div>
-    <h1>Historia działań</h1>
+    <h1>Historia operacji</h1>
     <p class="muted">{% if operator_is_admin %}Widok administratora: operacje wszystkich użytkowników.{% else %}Wyświetlane są wyłącznie operacje wykonane przez Ciebie.{% endif %}</p>
   </div>
   <div class="page-actions" data-region="exports">
+    {% if active_filters %}<a class="text-button" data-live href="{{ url_for('operator_logs') }}">Wyczyść filtry</a>{% endif %}
+    <button class="secondary-button filter-toggle" type="button" data-open-sheet="audit-filters">{{ icon('funnel-simple') }}<span>Filtry{% if active_filters %} ({{ active_filters }}){% endif %}</span></button>
     <a class="secondary-button" href="{{ export_csv_url }}">Eksport CSV</a>
     <a class="secondary-button" href="{{ export_xlsx_url }}">Eksport XLSX</a>
   </div>
@@ -14,8 +20,7 @@
 
 <div data-region="filter-errors">{% for error in filter_errors %}<div class="notice notice-error">{{ error }}</div>{% endfor %}</div>
 
-<button class="secondary-button filter-toggle" type="button" data-open-sheet="audit-filters">Pokaż filtry</button>
-<dialog class="sheet audit-filter-card" id="audit-filters">
+<dialog class="filters" id="audit-filters">
   <div class="sheet-handle"><span></span><button class="link-button" type="button" data-close-sheet>Zamknij filtry</button></div>
   <form method="get" action="{{ url_for('operator_logs') }}" class="audit-filter-grid" data-live data-region="filters">
     <label>Od daty
@@ -60,7 +65,7 @@
   </form>
 </dialog>
 
-<section class="sheet audit-table-card" data-region="results" data-view="logs">
+<section class="audit-results" data-region="results">
   <div class="audit-summary">
     <strong>{{ total }} wpisów</strong>
     {% if total %}<span>Wyświetlane {{ page_start }}–{{ page_end }}</span>{% endif %}

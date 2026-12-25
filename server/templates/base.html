@@ -5,19 +5,34 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   {% if not operator_terminal_guard %}
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/barlow-latin-400-normal.woff2') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css', v='1') }}">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/geist-latin-wght-normal.woff2') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css', v='2') }}">
   {% endif %}
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='84') }}">
-  {#- Button and header text must stay readable with any configured brand colour. -#}
+  <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='85') }}">
+  {#- Button text must stay readable with any configured brand colour. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
     {{ '#151515' if luma > 140 else '#ffffff' }}
   {%- endmacro %}
-  <style>:root{--brand-primary:{{ primary_color }};--brand-header:{{ header_color }};--on-primary:{{ text_on(primary_color) }};--on-header:{{ text_on(header_color) }}}</style>
+  <style>:root{--brand-primary:{{ primary_color }};--on-primary:{{ text_on(primary_color) }}}</style>
   {# Inline, because the browser decides before a slow stylesheet arrives. #}
-  {% if not operator_terminal_guard %}<script>document.documentElement.className='js'</script><style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>{% endif %}
+  {% if not operator_terminal_guard %}<script>
+  (function () {
+    // Runs before the first paint so that the page never flashes in the wrong theme.
+    var root = document.documentElement;
+    var system = window.matchMedia('(prefers-color-scheme: dark)');
+    root.className = 'js';
+    window.applyTheme = function () {
+      var choice = null;
+      try { choice = window.localStorage.getItem('bridge-theme'); } catch (error) { choice = null; }
+      root.setAttribute('data-theme', choice === 'light' || choice === 'dark' ? choice : (system.matches ? 'dark' : 'light'));
+      return choice || 'system';
+    };
+    window.applyTheme();
+    system.addEventListener('change', window.applyTheme);
+  }());
+  </script><style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>{% endif %}
 </head>
 <body{% if operator_terminal_guard %} class="operator-guard-active"{% endif %}>
   <div id="operator-screen-guard" class="operator-screen-guard">
@@ -28,38 +43,85 @@
     </div>
   </div>
   {% if not operator_terminal_guard %}
+  {% from "_icons.html" import icon %}
+  <div class="app">
   {% block header %}
   {% set account_name = operator_name or session.get('operator_name') %}
   {% set account_email = operator_email or session.get('operator_email') %}
-  <header class="topbar">
-    <a class="brand" href="{{ url_for('operator_panel') }}">
-      <img class="brand-logo" src="{{ url_for('branding_logo') }}" alt="" draggable="false" oncontextmenu="return false">
-      <span>{{ app_name }}</span>
-    </a>
+  {% set on_panel = request.endpoint in ('operator_panel', 'operator_pairing_qr') %}
+  {% set terminal_now = connected_terminal() if account_name else none %}
+  {% set can_choose = terminal_now and using_active_terminal|default(true) and request.endpoint != 'operator_pairing_qr' %}
+  <aside class="topbar">
+    <div class="brand-row">
+      <a class="brand" href="{{ url_for('operator_panel') }}">
+        <img class="brand-logo" src="{{ url_for('branding_logo') }}" alt="" draggable="false" oncontextmenu="return false">
+        <span>{{ app_name }}</span>
+      </a>
+      {% if account_name %}<button class="menu-button" type="button" data-menu aria-expanded="false" aria-label="Menu">{{ icon('list') }}</button>{% endif %}
+    </div>
     {% if account_name %}
-      <nav class="topbar-nav">
-        <a class="topbar-link" href="{{ url_for('operator_panel') }}"{% if request.endpoint in ('operator_panel', 'operator_pairing_qr') %} aria-current="page"{% endif %}>Panel operatora</a>
-        <a class="topbar-link" href="{{ url_for('operator_logs') }}"{% if request.endpoint == 'operator_logs' %} aria-current="page"{% endif %}>{{ tr('history') }}</a>
-        {% if operator_is_admin|default(false) %}<a class="topbar-link" href="{{ url_for('admin_settings') }}"{% if request.endpoint == 'admin_settings' %} aria-current="page"{% endif %}>{{ tr('settings') }}</a>{% endif %}
-        <div class="operator-account">
-          <span data-no-localize>{{ account_name }}{% if account_email and account_email != account_name %}<small>{{ account_email }}</small>{% endif %}</span>
-          <form method="post" action="{{ url_for('logout') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="link-button" type="submit">{{ tr('logout') }}</button>
-          </form>
-        </div>
+    <div class="menu" id="menu">
+      <nav class="menu-links" data-region="operations">
+        {% for target_mode, target_batch, title, symbol in (('checkout', false, 'Wydanie pojedyncze', 'arrow-up-right'), ('checkout', true, 'Masowe wydanie', 'stack'), ('checkin', false, 'Zwrot pojedynczy', 'arrow-down-left'), ('checkin', true, 'Masowy zwrot', 'tray-arrow-down')) %}
+        {% if can_choose %}
+        <a class="menu-link" data-operation{% if on_panel %} data-live{% endif %} aria-keyshortcuts="Alt+{{ loop.index }}"{% if on_panel and shown_mode == target_mode and shown_batch == target_batch %} aria-current="page"{% endif %} href="{{ url_for('operator_panel', mode=target_mode, batch='1' if target_batch else '0') }}">{{ icon(symbol) }}<span>{{ title }}</span><kbd aria-hidden="true">Alt {{ loop.index }}</kbd></a>
+        {% else %}
+        <span class="menu-link" aria-disabled="true">{{ icon(symbol) }}<span>{{ title }}</span></span>
+        {% endif %}
+        {% endfor %}
       </nav>
+      <nav class="menu-links">
+        <a class="menu-link" href="{{ url_for('operator_logs') }}"{% if request.endpoint == 'operator_logs' %} aria-current="page"{% endif %}>{{ icon('clock-counter-clockwise') }}<span>{{ tr('history') }}</span></a>
+        {% if operator_is_admin|default(false) %}<a class="menu-link" href="{{ url_for('admin_settings') }}"{% if request.endpoint == 'admin_settings' %} aria-current="page"{% endif %}>{{ icon('sliders-horizontal') }}<span>{{ tr('settings') }}</span></a>{% endif %}
+        {% if snipe_url %}<a class="menu-link" href="{{ snipe_url }}/" target="_blank" rel="noopener">{{ icon('arrow-square-out') }}<span>Przejdź do Snipe-IT</span></a>{% endif %}
+      </nav>
+      <div class="menu-foot">
+        {% include "_theme.html" %}
+        <div class="terminal-card">
+          {% if terminal_now %}
+            {{ icon('device-mobile') }}
+            <div>
+              <strong>Terminal połączony</strong>
+              <p title="{{ terminal_now.terminal_id }}">ID <span data-no-localize>{{ terminal_now.terminal_id[:8] }}</span></p>
+              {% if can_choose %}
+              <form method="post" action="{{ url_for('operator_create_pair_request') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
+                <button class="text-button" type="submit">Połącz inny</button>
+              </form>
+              {% endif %}
+            </div>
+          {% else %}
+            {{ icon('device-mobile-slash') }}
+            <div>
+              <strong>Brak terminala</strong>
+              <p>{% if on_panel %}Zeskanuj kod, aby połączyć{% else %}<a class="text-button" href="{{ url_for('operator_panel') }}">Połącz terminal</a>{% endif %}</p>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
     {% endif %}
-  </header>
+  </aside>
+  {% if account_name %}
+  <div class="account">
+    <span data-no-localize>{{ account_name }}{% if account_email and account_email != account_name %}<small>{{ account_email }}</small>{% endif %}</span>
+    <form method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="link-button" type="submit">{{ tr('logout') }}</button>
+    </form>
+  </div>
+  {% endif %}
   {% endblock %}
 
   <template id="load-error"><div class="operator-toast operator-toast-toast-error" role="alert"><strong>Nie udało się wczytać danych. Sprawdź połączenie i spróbuj ponownie.</strong></div></template>
-  <main class="shell {% block shell_class %}{% endblock %}">
+  <main class="shell {% block shell_class %}{% endblock %}" {% block view %}{% endblock %}>
     {% block messages %}
     <div data-region="messages">{% include "_messages.html" %}</div>
     {% endblock %}
     {% block content %}{% endblock %}
   </main>
+  </div>
   {% endif %}
   {% if not operator_terminal_guard %}
   <script>
@@ -93,7 +155,7 @@
   </script>
   <script>
   (function () {
-    var toasts = document.querySelectorAll('.operator-toast:not([data-undo])');
+    var toasts = document.querySelectorAll('.operator-toast');
     var index;
     for (index = 0; index < toasts.length; index += 1) {
       (function (toast) {
@@ -107,7 +169,7 @@
     }
   }());
   </script>
-  <script src="{{ url_for('static', filename='operator.js', v='1') }}"></script>
+  <script src="{{ url_for('static', filename='operator.js', v='2') }}"></script>
   {% if session.get('operator_authenticated') and request.endpoint != 'operator_pairing_qr' %}
   {# The panel itself is left out: opening it can create a pairing code. #}
   <script type="speculationrules">{"prerender":[{"source":"list","urls":["{{ url_for('operator_logs') }}"{% if operator_is_admin|default(false) %},"{{ url_for('admin_settings') }}"{% endif %}],"eagerness":"moderate"}]}</script>

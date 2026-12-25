@@ -19,7 +19,7 @@ Język panelu jest przypisany do sesji zalogowanego użytkownika. Przed parowani
 
 ## 2. Parowanie terminala
 
-W kroku 1 panel operatora wyświetla jednorazowy kod QR.
+Panel operatora wyświetla jednorazowy kod QR.
 
 ![Panel operatora z kodem parowania](images/operator.png)
 
@@ -35,7 +35,7 @@ Kod QR po krótkim czasie wygasa i jest jednorazowy. W razie wygaśnięcia wygen
 
 ## 3. Wybór operacji
 
-Po sparowaniu wybierz w kroku 2:
+Po sparowaniu wybierz operację. Wszystkie cztery są zawsze w menu po lewej:
 
 - **Wydanie** — jeden sprzęt na jedną operację;
 - **Masowe wydanie** — lista urządzeń i jedno końcowe zatwierdzenie;
@@ -46,7 +46,7 @@ Wybrany ekran zostanie automatycznie wczytany na sparowanym terminalu.
 
 ## 4. Wydanie sprzętu
 
-W kroku 3 wyszukaj odbiorcę po nazwisku lub adresie e-mail i wybierz właściwego użytkownika Snipe-IT. Następnie na terminalu:
+Wyszukaj odbiorcę po nazwisku lub adresie e-mail i zaznacz właściwego użytkownika Snipe-IT. Przycisk powtórzy nazwisko, na przykład **Wydaj dla: Jan Kowalski**. Sprawdź je i naciśnij przycisk. Następnie na terminalu:
 
 1. Zeskanuj Asset Tag, numer seryjny, skonfigurowany dodatkowy identyfikator albo QR sprzętu z Snipe-IT.
 2. Sprawdź kategorię, producenta i model, opcjonalną nazwę, Asset Tag, numer seryjny oraz odbiorcę.
@@ -87,9 +87,9 @@ Po zakończeniu masowego wydania lub zwrotu lista jest zerowana. Sukces jest ozn
 
 Wybierz inną operację w panelu operatora. Terminal automatycznie wczyta właściwy ekran. Nie skanuj w czasie krótkiego komunikatu ładowania. Jeżeli po chwili nadal widzisz poprzedni tryb, wykonaj jedno ręczne odświeżenie i zgłoś administratorowi, jeśli problem się powtarza.
 
-Po rozpoczęciu operacji przez około 8 sekund widać komunikat z przyciskiem **Cofnij**. Cofnięcie przywraca poprzednią operację, odbiorcę i zeskanowaną listę. Nie zadziała, jeśli terminal był już używany po zmianie.
+Po rozpoczęciu operacji panel pokazuje, do czego ustawiony jest terminal. Przez 30 sekund, dopóki terminal nie zostanie użyty, jest tam przycisk **Cofnij**. Przywraca on poprzednią operację, odbiorcę i zeskanowaną listę.
 
-Na komputerze skróty **Alt+1** do **Alt+4** wybierają cztery operacje. Skrót jest widoczny przy każdej z nich.
+Na komputerze skróty **Alt+1** do **Alt+4** wybierają cztery operacje. Skrót jest widoczny przy każdej z nich. Przełącznik na dole menu wybiera motyw jasny, ciemny albo taki jak w systemie.
 
 ## 8. Zakończenie sesji
 

@@ -1,21 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Zeskanuj QR | Snipe Bridge{% endblock %}
 {% block content %}
-<section class="sheet pairing-page">
-  <div class="pairing">
-    <img class="pairing-qr blur-up" onload="this.classList.remove('blur-up')" onerror="this.classList.remove('blur-up')" src="{{ url_for('operator_pairing_qr_image', token=token) }}" width="320" height="320" alt="Jednorazowy kod QR parowania terminala">
-    <div class="pairing-copy">
-      <h1>Zeskanuj ten QR terminalem</h1>
-      <p>Na MC319Z otwórz ekran parowania i użyj przycisku skanowania. Po poprawnym odczycie wrócisz do panelu, aby wybrać operację i odbiorcę.</p>
-      <div id="pairing-status" class="inline-status inline-status-qr" role="status">Oczekiwanie na terminal…</div>
-      <p class="field-help">Kod wygaśnie za <strong id="qr-countdown">{{ expires_in }}</strong> s i może zostać użyty tylko raz.</p>
-      <form method="post" action="{{ url_for('operator_pairing_qr_cancel') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
-        <button class="secondary-button" type="submit">Anuluj parowanie</button>
-      </form>
-    </div>
-  </div>
+<section class="pairing">
+  <h1>Zeskanuj ten QR terminalem</h1>
+  <p class="muted">Na MC319Z otwórz ekran parowania i użyj przycisku skanowania. Po poprawnym odczycie wrócisz do panelu, aby wybrać operację i odbiorcę.</p>
+  <img class="pairing-qr blur-up" onload="this.classList.remove('blur-up')" onerror="this.classList.remove('blur-up')" src="{{ url_for('operator_pairing_qr_image', token=token) }}" width="320" height="320" alt="Jednorazowy kod QR parowania terminala">
+  <div id="pairing-status" class="inline-status inline-status-qr" role="status">Oczekiwanie na terminal…</div>
+  <p class="muted">Kod wygaśnie za <strong id="qr-countdown">{{ expires_in }}</strong> s i może zostać użyty tylko raz.</p>
+  <form method="post" action="{{ url_for('operator_pairing_qr_cancel') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
+    <button class="secondary-button" type="submit">Anuluj parowanie</button>
+  </form>
 </section>
 
 <script>

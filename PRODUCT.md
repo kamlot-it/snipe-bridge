@@ -66,7 +66,8 @@ Snipe-IT status names and the term Asset Tag are never translated.
 - The name Snipe Bridge and the hedgehog, bridge, and barcode logo
   (`server/static/logo-default.png`) remain the default brand.
 - Each installation can set its own logo, application and organization name, sign-in description,
-  primary color, and header color. The panel must stay usable with any of them.
+  primary color, and terminal header color. The panel must stay usable with any of them, in both
+  its light and dark theme.
 
 ## Evidence on Hand
 
