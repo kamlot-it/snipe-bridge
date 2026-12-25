@@ -3,7 +3,7 @@
 {% block content %}
 <section class="sheet pairing-page">
   <div class="pairing">
-    <img class="pairing-qr" src="{{ url_for('operator_pairing_qr_image', token=token) }}" width="320" height="320" alt="Jednorazowy kod QR parowania terminala">
+    <img class="pairing-qr blur-up" onload="this.classList.remove('blur-up')" onerror="this.classList.remove('blur-up')" src="{{ url_for('operator_pairing_qr_image', token=token) }}" width="320" height="320" alt="Jednorazowy kod QR parowania terminala">
     <div class="pairing-copy">
       <h1>Zeskanuj ten QR terminalem</h1>
       <p>Na MC319Z otwórz ekran parowania i użyj przycisku skanowania. Po poprawnym odczycie wrócisz do panelu, aby wybrać operację i odbiorcę.</p>

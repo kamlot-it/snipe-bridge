@@ -63,7 +63,7 @@
       </div>
     {% else %}
       <div class="pairing">
-        <img class="pairing-qr" src="{{ url_for('operator_pairing_qr_image', token=pairing_token) }}" width="264" height="264" alt="Jednorazowy kod QR parowania terminala">
+        <img class="pairing-qr blur-up" onload="this.classList.remove('blur-up')" onerror="this.classList.remove('blur-up')" src="{{ url_for('operator_pairing_qr_image', token=pairing_token) }}" width="264" height="264" alt="Jednorazowy kod QR parowania terminala">
         <div class="pairing-copy">
           <h2>{% if replacement_pending %}Połącz inny terminal{% else %}Połącz terminal{% endif %}</h2>
           {% if replacement_pending %}

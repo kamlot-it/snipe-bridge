@@ -152,8 +152,10 @@ input[type="color"] { padding: 4px; }
 .skeleton i:nth-child(odd) { width: 62%; }
 .skeleton i:first-child { width: 34%; height: 28px; }
 @keyframes skeleton { to { background-position: 0 0; } }
-.blur-up { background: center left / contain no-repeat; }
-.pairing-qr { color: transparent; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='4'/%3E%3C/filter%3E%3Cg filter='url(%23b)'%3E%3Cpath fill='%23bbb' d='M12 12h76v76H12z'/%3E%3Cpath fill='%23555' d='M12 12h22v22H12zM66 12h22v22H66zM12 66h22v22H12z'/%3E%3C/g%3E%3C/svg%3E") center / cover; }
+/* Only until the image arrives: logos and QR codes are transparent, and a QR
+   code with anything behind it cannot be scanned reliably. */
+.js .blur-up { color: transparent; background: var(--placeholder) center left / contain no-repeat; }
+.js .pairing-qr.blur-up { --placeholder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='4'/%3E%3C/filter%3E%3Cg filter='url(%23b)'%3E%3Cpath fill='%23bbb' d='M12 12h76v76H12z'/%3E%3Cpath fill='%23555' d='M12 12h22v22H12zM66 12h22v22H66zM12 66h22v22H12z'/%3E%3C/g%3E%3C/svg%3E"); background-color: #fff; }
 
 /* Standalone pairing page */
 .pairing-page { padding: 32px; }

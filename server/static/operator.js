@@ -2,7 +2,6 @@
 (function () {
   'use strict';
   var root = document.documentElement;
-  root.classList.add('js');
 
   /* ---- Toasts with an undo button stay longer and wait while in use ---- */
   function closeToast(toast) {
