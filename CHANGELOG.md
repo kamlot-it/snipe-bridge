@@ -31,6 +31,7 @@ First stable release. Changes since 1.0.0-rc14:
 - add Alt+1 to Alt+4 for the four operations, a swipeable filter sheet on phones, larger tap areas, and page transitions;
 - serve the panel fonts from the application instead of Google Fonts, so the panel works without internet access;
 - keep button text readable with any configured primary color;
+- security: update Authlib to 1.9.2, Pillow to 13.0.0, requests to 2.34.2, and reportlab to 5.1.0; the previous Authlib accepted an identity-provider sign-in without the required nonce;
 - security: require the API token again when the Snipe-IT address points to another server, so that the saved token is not sent there;
 - security: stop an operator panel from controlling a terminal that another operator has paired since, keep the language link from leading to another site, and stop Snipe-IT data from using the internal markers of the translator;
 - correct the documentation: operation names, result colors on the terminal, a broken link, and advice for terminals behind a reverse proxy;
