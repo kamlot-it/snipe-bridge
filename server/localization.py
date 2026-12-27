@@ -157,11 +157,11 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("Główny kolor przycisków, aktywnych elementów i wyróżnień.", "Main color used for buttons, active controls, and highlights."),
     ("Główny kolor przycisków, aktywnych elementów, obramowań i wyróżnień.", "Main color used for buttons, active controls, borders, and highlights."),
     ("Kolor potwierdzeń, sukcesów i pozytywnych akcji.", "Color used for confirmations, success states, and positive actions."),
-    ("Kolor tła nagłówka panelu operatora i terminala.", "Background color of the operator and terminal headers."),
+    ("Kolor tła nagłówka na terminalu.", "Background color of the header on the terminal."),
     ("Zeskanuj listę urządzeń i zatwierdź ją jedną akcją.", "Scan a list of assets and confirm it in one action."),
     ("Zeskanuj wiele urządzeń i przyjmij całą listę.", "Scan multiple assets and return the whole list."),
     ("Wybierz odbiorcę i wydawaj po jednym urządzeniu.", "Choose a recipient and check out one asset at a time."),
-    ("Zwracam sprzęt pojedynczo do magazynu.", "Return one asset at a time to inventory."),
+    ("Zwracaj sprzęt pojedynczo do magazynu.", "Return one asset at a time to inventory."),
     ("Terminal jest już połączony", "Terminal is already connected"),
     ("Połącz inny terminal", "Connect another terminal"),
     ("Połącz inny terminal kodem QR", "Connect another terminal with QR"),
@@ -195,6 +195,7 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("Masowy zwrot", "Batch return"),
     ("Wybierz operację", "Choose operation"),
     ("Wybierz odbiorcę", "Choose recipient"),
+    ("Wybierz odbiorcę lub status zwrotu", "Choose recipient or return status"),
     ("Wyszukaj odbiorcę", "Find recipient"),
     ("Nazwisko, e-mail lub login", "Name, e-mail, or username"),
     ("Użytkownicy Snipe-IT", "Snipe-IT users"),
@@ -233,6 +234,12 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("ZESKANUJ ZWRACANY SPRZĘT", "SCAN RETURNED ASSET"),
     ("ZESKANUJ SPRZĘT", "SCAN ASSET"),
     ("WYBIERZ DO USUNIĘCIA", "SELECT TO REMOVE"),
+    ("USUŃ", "REMOVE"),
+    ("Wydanie dla:", "Checkout for:"),
+    ("Masowe wydanie dla:", "Batch checkout for:"),
+    ("Zwrot od:", "Return from:"),
+    ("Usunąć z listy?", "Remove from list?"),
+    ("Aktualnie przypisano", "Currently assigned to"),
     ("USUNĄĆ Z LISTY?", "REMOVE FROM LIST?"),
     ("USUŃ Z LISTY", "REMOVE FROM LIST"),
     ("ZATWIERDŹ LISTĘ", "CONFIRM LIST"),
@@ -272,6 +279,7 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("Odbiorca", "Recipient"),
     ("LISTA", "LIST"),
     ("Wczytywanie", "Loading"),
+    ("Brak odpowiedzi serwera. Sprawdź stan i spróbuj ponownie.", "The server did not answer. Check the state and try again."),
     ("Diagnostyka terminala", "Terminal diagnostics"),
     ("DIAGNOSTYKA TERMINALA", "TERMINAL DIAGNOSTICS"),
     ("Rozmiar i profil", "Size and profile"),
@@ -279,6 +287,9 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("Linie kontrolne:", "Reference lines:"),
     ("krawędź ekranu", "screen edge"),
     ("ZAPISZ WYNIK", "SAVE RESULT"),
+    ("WZÓR EKRANU", "SAMPLE SCREEN"),
+    ("Wzór", "Sample"),
+    ("LINIJKA", "RULER"),
     ("WRÓĆ DO TERMINALA", "BACK TO TERMINAL"),
     ("Ekran", "Screen"),
     ("Profil", "Profile"),
@@ -335,6 +346,43 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("Panel operatora", "Operator panel"),
     ("Dostęp operatora", "Operator access"),
     ("Szukaj", "Search"),
+    ("Cofnij", "Undo"),
+    ("Cofnięto zmianę operacji.", "Operation change undone."),
+    ("Nie można już cofnąć tej zmiany. Terminal był w użyciu albo minął czas.", "This change can no longer be undone. The terminal was used or the time ran out."),
+    ("Filtry", "Filters"),
+    ("Komu wydajesz sprzęt?", "Who is receiving the asset?"),
+    ("Zaznacz osobę i sprawdź nazwisko na przycisku.", "Select a person and check the name on the button."),
+    ("Zaznacz osobę", "Select a person"),
+    ("Wydaj dla:", "Check out to:"),
+    ("Jaki status po zwrocie?", "Which status after the return?"),
+    ("Sprzęt wraca na stan", "The asset goes back to stock"),
+    ("Sprzęt trafia do naprawy", "The asset goes to repair"),
+    ("Potem zeskanuj urządzenie terminalem.", "Then scan the asset with the terminal."),
+    ("Potem zeskanuj wszystkie urządzenia terminalem.", "Then scan all the assets with the terminal."),
+    ("Teraz skanuj terminalem", "Now scan with the terminal"),
+    ("Terminal jest gotowy.", "The terminal is ready."),
+    ("Zeskanuj ten kod terminalem", "Scan this code with the terminal"),
+    ("Potem wybierzesz operację w menu.", "Then you choose an operation in the menu."),
+    ("Zeskanuj kod, aby połączyć", "Scan the code to connect"),
+    ("Wybierz inną osobę", "Choose another person"),
+    ("Zmień status", "Change status"),
+    ("Brak terminala", "No terminal"),
+    ("Terminal połączony", "Terminal connected"),
+    ("Połącz inny", "Connect another"),
+    ("Połączony", "Connected"),
+    ("Zmiany działają od razu po zapisaniu.", "Changes apply as soon as you save them."),
+    ("Połączenie działa, a wybrane statusy istnieją w Snipe-IT.", "The connection works and the selected statuses exist in Snipe-IT."),
+    ("Te ustawienia nie są jeszcze zapisane.", "These settings are not saved yet."),
+    ("Oba przyciski używają wartości z tego formularza, także niezapisanych.", "Both buttons use the values in this form, including unsaved ones."),
+    ("Wykonano:", "Done:"),
+    ("Nieudane pozycje zostały na liście.", "The failed items are still on the list."),
+    ("Adres Snipe-IT wskazuje inny serwer. Wpisz ponownie token API, aby zapisany token nie trafił pod nowy adres.", "The Snipe-IT address points to another server. Enter the API token again, so that the saved token is not sent to the new address."),
+    ("Motyw", "Theme"),
+    ("Jasny", "Light"),
+    ("Ciemny", "Dark"),
+    ("Jak w systemie", "Same as the system"),
+    ("Zamknij filtry", "Close filters"),
+    ("Nie udało się wczytać danych. Sprawdź połączenie i spróbuj ponownie.", "The data could not be loaded. Check the connection and try again."),
     ("Krok 1", "Step 1"),
     ("Krok 2", "Step 2"),
     ("Krok 3", "Step 3"),
@@ -395,10 +443,22 @@ PHRASES: tuple[tuple[str, str], ...] = (
 )
 
 
+def _replacements(pairs: tuple[tuple[str, str], ...]) -> list[tuple[str, str]]:
+    return sorted(pairs, key=lambda item: len(item[0]), reverse=True)
+
+
+REPLACEMENTS = {
+    "en": _replacements(tuple(PHRASES)),
+    "pl": _replacements(tuple((en, pl) for pl, en in PHRASES)),
+}
+
+
 def localize_html(html: str, language: str) -> str:
     language = language.strip().lower()
     if language not in {"pl", "en"}:
         language = "en"
+    # Data must not contain the markers used below.
+    html = html.replace("\ue000", "").replace("\ue001", "")
     protected: list[str] = []
     pattern = re.compile(
         r"<(span|textarea)\b[^>]*\bdata-no-localize\b[^>]*>.*?</\1>"
@@ -422,10 +482,12 @@ def localize_html(html: str, language: str) -> str:
             html = html.replace(
                 invariant, f"\ue000P{len(protected) - 1}\ue001"
             )
-    pairs = PHRASES if language == "en" else tuple((en, pl) for pl, en in PHRASES)
-    replacements = sorted(pairs, key=lambda item: len(item[0]), reverse=True)
     tokens: list[tuple[str, str]] = []
-    for index, (source, target) in enumerate(replacements):
+    for index, (source, target) in enumerate(REPLACEMENTS[language]):
+        # A page contains few of the phrases, and a pattern search for each of
+        # them took most of the time of a page, seconds on a slow processor.
+        if source not in html:
+            continue
         token = f"\ue000T{index}\ue001"
         phrase_pattern = re.escape(source)
         if source and source[0].isalnum():

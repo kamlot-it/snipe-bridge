@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import csv
+import hashlib
 import hmac
 import math
 import os
@@ -9,11 +11,12 @@ import re
 import secrets
 import sqlite3
 import time
+import uuid
 from datetime import datetime
 from functools import wraps
 from io import BytesIO, StringIO
 from typing import Any, Callable
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.flask_client import OAuth
@@ -44,12 +47,24 @@ from .storage import Store
 from .localization import localize_html
 
 
-BUILD_VERSION = "1.0.0-rc14"
+BUILD_VERSION = "1.0.0"
 TERMINAL_ID_PATTERN = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     re.IGNORECASE,
 )
 PAIR_QR_PREFIX = "STBPAIR1:"
+# Long enough for an impatient double tap, short enough that sending the same
+# form again on purpose works.
+SUBMISSION_TTL_SECONDS = 30
+SUBMISSION_WAIT_SECONDS = 15
+UNDO_TTL_SECONDS = 30
+TOKEN_NEEDED_MESSAGE = (
+    "Adres Snipe-IT wskazuje inny serwer. Wpisz ponownie token API, "
+    "aby zapisany token nie trafił pod nowy adres."
+)
+# The terminal repeats a form after silence, up to its last attempt.
+TERMINAL_SUBMISSION_TTL_SECONDS = 180
+TERMINAL_SUBMISSION_WAIT_SECONDS = 60
 PAIR_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 API_TOKEN_MASK = "•" * 12
 AUDIT_PER_PAGE_OPTIONS = (25, 50, 100, 200)
@@ -253,6 +268,7 @@ def create_app(
         LOGO_PATH=os.getenv("LOGO_PATH", "/data/branding/logo"),
         ASSET_IMAGES_ENABLED=env_bool("ASSET_IMAGES_ENABLED", True),
         TERMINAL_SAFE_MODE=env_bool("TERMINAL_SAFE_MODE", False),
+        TERMINAL_SEAMLESS_LOADING=env_bool("TERMINAL_SEAMLESS_LOADING", True),
         TERMINAL_COOKIE_SECURE=env_bool("TERMINAL_COOKIE_SECURE", False),
         PAIR_TTL_MINUTES=int(os.getenv("PAIR_TTL_MINUTES", "15")),
         TERMINAL_IDLE_MINUTES=int(os.getenv("TERMINAL_IDLE_MINUTES", "15")),
@@ -439,6 +455,47 @@ def create_app(
         catalog = TRANSLATIONS.get(language, TRANSLATIONS["en"])
         return catalog.get(key, TRANSLATIONS["en"].get(key, key))
 
+    def share_language_with_terminal() -> None:
+        """The paired terminal speaks the language of its operator."""
+        terminal_id = str(session.get("active_terminal_id") or "")
+        if terminal_id:
+            store.set_terminal_language(terminal_id, request_language())
+
+    def connected_terminal() -> dict[str, Any] | None:
+        """The operator's paired terminal, for the menu on every page."""
+        terminal_id = str(session.get("active_terminal_id") or "")
+        terminal = store.get_terminal(terminal_id) if terminal_id else None
+        return terminal if terminal and terminal["is_paired"] else None
+
+    logo_placeholders: dict[tuple[str, int], str] = {}
+
+    def logo_placeholder() -> str:
+        """Tiny blurred copy of the logo, shown until the real file arrives."""
+        logo_path = Path(str(app.config["LOGO_PATH"]))
+        if not logo_path.is_file():
+            logo_path = Path(app.static_folder) / "logo-default.png"
+        try:
+            key = (str(logo_path), logo_path.stat().st_mtime_ns)
+            if key not in logo_placeholders:
+                with Image.open(logo_path) as image:
+                    width, height = image.size
+                    thumbnail = image.convert("RGBA")
+                thumbnail.thumbnail((32, 32))
+                buffer = BytesIO()
+                thumbnail.save(buffer, format="PNG")
+                encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+                svg = (
+                    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">'
+                    f'<filter id="b"><feGaussianBlur stdDeviation="{width / 45:.1f}"/></filter>'
+                    f'<image width="{width}" height="{height}" filter="url(#b)" '
+                    f'href="data:image/png;base64,{encoded}"/></svg>'
+                )
+                logo_placeholders.clear()
+                logo_placeholders[key] = "data:image/svg+xml," + quote(svg)
+            return logo_placeholders[key]
+        except OSError:
+            return ""
+
     @app.context_processor
     def inject_application_theme() -> dict[str, Any]:
         logo_path = Path(str(app.config["LOGO_PATH"]))
@@ -452,6 +509,10 @@ def create_app(
             "header_color": app.config["HEADER_COLOR"],
             "custom_logo_available": logo_path.is_file(),
             "tr": translate,
+            "logo_placeholder": logo_placeholder,
+            "snipe_url": app.config["SNIPEIT_BASE_URL"],
+            "connected_terminal": connected_terminal,
+            "new_request_key": lambda: secrets.token_hex(16),
             "operator_is_admin": operator_is_admin(),
             "login_description_enabled": setting_enabled(
                 app.config["LOGIN_DESCRIPTION_ENABLED"]
@@ -544,6 +605,22 @@ def create_app(
             return None
         return terminal_id
 
+    def known_terminal_id() -> str | None:
+        """Latest terminal session of this browser, for an address without one."""
+        known = []
+        for name, access_token in request.cookies.items():
+            match = re.fullmatch(r"stb_terminal_([0-9a-f]{32})", name)
+            if not match:
+                continue
+            terminal_id = str(uuid.UUID(match.group(1)))
+            if store.verify_terminal_access(terminal_id, access_token):
+                record = store.get_terminal(terminal_id)
+                if record:
+                    known.append(
+                        (record["is_paired"], record["updated_at"], terminal_id)
+                    )
+        return max(known)[2] if known else None
+
     def set_terminal_cookie(response: Any, terminal_id: str, token: str) -> Any:
         response.set_cookie(
             terminal_cookie_name(terminal_id),
@@ -558,6 +635,9 @@ def create_app(
 
     def terminal_redirect(terminal_id: str, **params: str) -> Any:
         query = {"t": terminal_id, **params}
+        if "msg" in query:
+            # The page shows no more, and IE 6 rejects addresses over 2,083 characters.
+            query["msg"] = query["msg"][:240]
         return redirect(f"{url_for('terminal')}?{urlencode(query)}")
 
     def terminal_text_value(expected_name: str) -> str:
@@ -630,6 +710,126 @@ def create_app(
         if not expected or not hmac.compare_digest(supplied, expected):
             return Response("Nieprawidłowy token formularza.", status=400)
         return None
+
+    @app.before_request
+    def release_terminal_of_another_operator() -> None:
+        """Another operator may have paired the terminal since this session did."""
+        if request.path.startswith(("/terminal", "/static/")):
+            return
+        terminal_id = str(session.get("active_terminal_id") or "")
+        terminal = store.get_terminal(terminal_id) if terminal_id else None
+        if (
+            terminal
+            and terminal["is_paired"]
+            and not pair_request_belongs_to_operator(terminal)
+        ):
+            session.pop("active_terminal_id", None)
+            session.pop("undo_token", None)
+
+    # A double tap sends the same form twice. The repeat must not run the action
+    # again, and because the browser follows only the second response, it has to
+    # receive the same redirect and the same session changes as the first.
+    replayed_session_keys = (
+        "active_terminal_id",
+        "pending_pair_token",
+        "undo_token",
+        "language",
+        "_flashes",
+    )
+
+    @app.before_request
+    def reject_repeated_submission() -> Any:
+        if request.method != "POST" or not request.path.startswith(
+            ("/operator/", "/admin/")
+        ):
+            return None
+        supplied = request.form.get("idempotency_key", "")
+        if not session.get("operator_authenticated"):
+            return None
+        if not re.fullmatch(r"[0-9a-f]{32}", supplied):
+            return None
+        digest = hashlib.sha256()
+        for part in (
+            str(session.get("csrf_token") or ""),
+            request.path,
+            *(f"{key}={value}" for key, value in request.form.items(multi=True)),
+            *(upload.filename or "" for upload in request.files.values()),
+        ):
+            digest.update(part.encode("utf-8") + b"\0")
+        request_key = digest.hexdigest()
+        if store.begin_request(request_key, SUBMISSION_TTL_SECONDS):
+            g.request_key = request_key
+            return None
+        deadline = time.monotonic() + SUBMISSION_WAIT_SECONDS
+        while True:
+            outcome = store.request_outcome(request_key)
+            if outcome or time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+        if not outcome:
+            return redirect(url_for("operator_panel"))
+        for key in replayed_session_keys:
+            if key in outcome["session"]:
+                session[key] = outcome["session"][key]
+            else:
+                session.pop(key, None)
+        return redirect(outcome["location"])
+
+    @app.before_request
+    def answer_repeated_terminal_form() -> Any:
+        """Run a form that the terminal sent again only once."""
+        if request.method != "POST" or not request.path.startswith("/terminal/"):
+            return None
+        supplied = request.form.get("idempotency_key", "")
+        if not re.fullmatch(r"[0-9a-f]{32}", supplied):
+            return None
+        terminal_id = get_terminal_id()
+        if not terminal_id:
+            return None
+        request_key = hashlib.sha256(
+            f"{terminal_id}\0{request.path}\0{supplied}".encode("ascii")
+        ).hexdigest()
+        repeated = request.form.get("attempt", "1") != "1"
+        if store.begin_request(request_key, TERMINAL_SUBMISSION_TTL_SECONDS):
+            if repeated:
+                app.logger.warning(
+                    "Terminal %s repeated %s: the first copy never arrived.",
+                    terminal_id[:8],
+                    request.path,
+                )
+            g.request_key = request_key
+            return None
+        app.logger.warning(
+            "Terminal %s repeated %s: the first copy is running or done.",
+            terminal_id[:8],
+            request.path,
+        )
+        deadline = time.monotonic() + TERMINAL_SUBMISSION_WAIT_SECONDS
+        while time.monotonic() < deadline:
+            outcome = store.request_outcome(request_key)
+            if outcome:
+                return redirect(outcome["location"])
+            time.sleep(0.1)
+        return redirect(url_for("terminal", t=terminal_id))
+
+    @app.after_request
+    def remember_submission(response: Any) -> Any:
+        request_key = g.pop("request_key", None)
+        if request_key:
+            outcome = None
+            # Only a redirect ends an action. After an error page the operator
+            # must be able to send the form again.
+            if response.status_code == 302:
+                outcome = {
+                    "location": response.headers["Location"],
+                    "session": {
+                        key: session[key]
+                        for key in replayed_session_keys
+                        if key in session
+                    },
+                }
+            store.finish_request(request_key, outcome)
+        return response
 
     def rate_limit_key(kind: str) -> str:
         return f"{kind}:{request.remote_addr or 'unknown'}"
@@ -1043,9 +1243,12 @@ def create_app(
         if not selected:
             return Response("Unsupported language.", status=400)
         target = str(request.args.get("next") or url_for("login"))
-        if not target.startswith("/") or target.startswith("//"):
+        # Browsers read a backslash as a slash and drop tabs, so "/\\host" and
+        # "/<tab>/host" also lead to another site.
+        if not re.fullmatch(r"/(?!/)[^\\\x00-\x1f]*", target):
             target = url_for("login")
         session["language"] = selected
+        share_language_with_terminal()
         response = redirect(target)
         response.set_cookie(
             "bridge_language",
@@ -1133,7 +1336,7 @@ def create_app(
                 "primary_color": str(request.form.get("primary_color") or "#FFCD05"),
                 "header_color": str(request.form.get("header_color") or "#202124"),
                 "snipeit_base_url": str(request.form.get("snipeit_base_url") or "").strip().rstrip("/"),
-                "snipeit_api_token": str(app.config["SNIPEIT_API_TOKEN"]),
+                "snipeit_api_token": submitted_snipe_token(),
                 "snipeit_custom_field": str(request.form.get("snipeit_custom_field") or "").strip(),
                 "snipeit_status_checkout": str(request.form.get("snipeit_status_checkout") or "").strip(),
                 "snipeit_status_ready": str(request.form.get("snipeit_status_ready") or "").strip(),
@@ -1154,16 +1357,14 @@ def create_app(
                     sorted(parse_list(str(request.form.get("oidc_admin_groups") or "")))
                 ),
             }
-            submitted_token = str(request.form.get("snipeit_api_token") or "").strip()
-            if request.form.get("clear_snipeit_api_token") == "1":
-                values["snipeit_api_token"] = ""
-            elif submitted_token and submitted_token != API_TOKEN_MASK:
-                values["snipeit_api_token"] = submitted_token
             submitted_secret = str(request.form.get("oidc_client_secret") or "").strip()
             if request.form.get("clear_oidc_client_secret") == "1":
                 values["oidc_client_secret"] = ""
             elif submitted_secret and submitted_secret != API_TOKEN_MASK:
                 values["oidc_client_secret"] = submitted_secret
+            if token_needed_again():
+                flash(TOKEN_NEEDED_MESSAGE, "error")
+                return render_settings(values)
             for color_key in ("primary_color", "header_color"):
                 if not color_pattern.match(values[color_key]):
                     flash(f"Nieprawidłowa wartość koloru: {color_key}.", "error")
@@ -1200,6 +1401,7 @@ def create_app(
                 if setting_name in values:
                     app.config[config_name] = values[setting_name]
             session["language"] = language
+            share_language_with_terminal()
             if snipe_client is None:
                 snipe = SnipeClient(
                     app.config["SNIPEIT_BASE_URL"],
@@ -1218,24 +1420,148 @@ def create_app(
         }
         return render_settings(values)
 
+    def submitted_snipe_token() -> str:
+        """Token meant by the settings form, where a stored one is masked."""
+        if request.form.get("clear_snipeit_api_token") == "1":
+            return ""
+        submitted = str(request.form.get("snipeit_api_token") or "").strip()
+        if submitted and submitted != API_TOKEN_MASK:
+            return submitted
+        return str(app.config["SNIPEIT_API_TOKEN"])
+
+    def server_address(url: str) -> tuple[str, str, int | None] | None:
+        """Scheme, host, and port: what decides who receives the token."""
+        # Parsers disagree about the host in addresses with these characters.
+        if "\\" in url or "@" in url:
+            return None
+        try:
+            parts = urlsplit(url.strip())
+            port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+            return parts.scheme, (parts.hostname or "").rstrip("."), port
+        except ValueError:
+            return None
+
+    def token_needed_again() -> bool:
+        """The stored token may go only to the server it was saved for."""
+        stored = str(app.config["SNIPEIT_API_TOKEN"])
+        submitted = str(request.form.get("snipeit_api_token") or "").strip()
+        if (
+            not stored
+            or "snipeit_base_url" not in request.form
+            or request.form.get("clear_snipeit_api_token") == "1"
+            or (submitted and submitted != API_TOKEN_MASK)
+        ):
+            return False
+        new_address = server_address(request.form["snipeit_base_url"])
+        return new_address is None or new_address != server_address(
+            str(app.config["SNIPEIT_BASE_URL"])
+        )
+
+    def submitted_snipe() -> tuple[SnipeClient, bool]:
+        """Client for the connection in the form, and whether it is unsaved."""
+        if "snipeit_base_url" not in request.form:
+            return snipe, False
+        connection = (
+            str(request.form["snipeit_base_url"]).strip().rstrip("/"),
+            submitted_snipe_token(),
+            str(request.form.get("snipeit_custom_field") or "").strip(),
+        )
+        saved = (
+            str(app.config["SNIPEIT_BASE_URL"]).rstrip("/"),
+            str(app.config["SNIPEIT_API_TOKEN"]),
+            str(app.config["SNIPEIT_CUSTOM_FIELD"]),
+        )
+        if snipe_client is not None:
+            return snipe, connection != saved
+        # A new client also has an empty cache, so the answer is always current.
+        return (
+            SnipeClient(
+                *connection,
+                timeout=app.config["REQUEST_TIMEOUT_SECONDS"],
+                verify_tls=app.config["VERIFY_TLS"],
+                status_cache_seconds=0,
+            ),
+            connection != saved,
+        )
+
+    def settings_result(
+        message: str,
+        category: str,
+        status_names: tuple[str, ...] = (),
+        **details: Any,
+    ) -> Any:
+        """Answer the settings script, or reload the page when it is missing."""
+        if request.headers.get("X-Requested-With") != "fetch":
+            flash(message, category)
+            return redirect(url_for("admin_settings"))
+        # Status names are Snipe-IT data and stay as they are.
+        for index, name in enumerate(status_names):
+            message = message.replace(f"„{name}”", f"„\ue010{index}\ue011”")
+        message = localize_html(message, request_language())
+        for index, name in enumerate(status_names):
+            message = message.replace(f"\ue010{index}\ue011", name)
+        return jsonify({"ok": category == "success", "message": message, **details})
+
+    @app.post("/admin/settings/test-connection")
+    @admin_required
+    def admin_test_connection() -> Any:
+        if token_needed_again():
+            return settings_result(TOKEN_NEEDED_MESSAGE, "toast-error")
+        client, unsaved = submitted_snipe()
+        status_names = []
+        for config_name in (
+            "SNIPEIT_STATUS_CHECKOUT",
+            "SNIPEIT_STATUS_READY",
+            "SNIPEIT_STATUS_SERVICE",
+        ):
+            saved_name = str(app.config[config_name])
+            name = str(request.form.get(config_name.lower(), saved_name)).strip()
+            unsaved = unsaved or name != saved_name
+            status_names.append(name)
+        problems: list[str] = []
+        try:
+            client.test_connection()
+            for name in dict.fromkeys(status_names):
+                try:
+                    client.get_status_label_exact(name)
+                except SnipeError as exc:
+                    problems.append(str(exc))
+        except SnipeError as exc:
+            problems.append(str(exc))
+        if problems:
+            return settings_result(
+                " ".join(problems), "toast-error", tuple(status_names)
+            )
+        message = "Połączenie działa, a wybrane statusy istnieją w Snipe-IT."
+        if unsaved:
+            message += " Te ustawienia nie są jeszcze zapisane."
+        return settings_result(message, "success")
+
     @app.post("/admin/settings/refresh-statuses")
     @admin_required
     def admin_refresh_statuses() -> Any:
+        if token_needed_again():
+            return settings_result(TOKEN_NEEDED_MESSAGE, "toast-error")
+        client, _unsaved = submitted_snipe()
         try:
-            statuses = snipe.list_status_labels()
-            if statuses:
-                flash(
-                    f"Odświeżono listę statusów Snipe-IT: {len(statuses)}.",
-                    "success",
-                )
-            else:
-                flash(
-                    "Snipe-IT zwrócił pustą listę statusów. Zachowano bieżące wartości.",
-                    "toast-warning",
-                )
+            statuses = client.list_status_labels()
         except SnipeError as exc:
-            flash(f"Nie udało się odświeżyć listy statusów: {exc}", "toast-error")
-        return redirect(url_for("admin_settings"))
+            return settings_result(
+                f"Nie udało się odświeżyć listy statusów: {exc}", "toast-error"
+            )
+        if not statuses:
+            return settings_result(
+                "Snipe-IT zwrócił pustą listę statusów. Zachowano bieżące wartości.",
+                "toast-warning",
+            )
+        return settings_result(
+            f"Odświeżono listę statusów Snipe-IT: {len(statuses)}.",
+            "success",
+            statuses=[
+                {"name": str(item["name"]), "type": str(item.get("type") or "")}
+                for item in statuses
+            ],
+        )
 
     @app.get("/auth/oidc")
     def identity_login() -> Any:
@@ -1390,6 +1716,8 @@ def create_app(
             if pair_request:
                 pairing_expires_in = max(0, int(pair_request["expires_at"]) - now)
 
+        # The language may have changed while a pairing code was on the screen.
+        share_language_with_terminal()
         mode = request.args.get("mode", "").strip()
         batch_mode = request.args.get("batch", "0").strip() == "1"
         users: list[dict[str, Any]] = []
@@ -1397,6 +1725,12 @@ def create_app(
         using_active_terminal = active_terminal is not None and not pairing_token
         if not using_active_terminal or mode not in {"checkout", "checkin"}:
             mode = ""
+        # With no choice in progress, show what the terminal is set to do now.
+        running = (
+            using_active_terminal
+            and not mode
+            and active_terminal["operation_mode"] in {"checkout", "checkin"}
+        )
         if mode == "checkout" and query:
             try:
                 users = snipe.search_users(query)
@@ -1411,13 +1745,18 @@ def create_app(
             query=query,
             mode=mode,
             batch_mode=batch_mode,
+            running=running,
+            shown_mode=active_terminal["operation_mode"] if running else mode,
+            shown_batch=bool(active_terminal["batch_mode"]) if running else batch_mode,
+            undo_seconds=(
+                undo_seconds_left(active_terminal["terminal_id"]) if running else 0
+            ),
             active_terminal=active_terminal,
             using_active_terminal=using_active_terminal,
             replacement_pending=replacement_pending,
             pairing_token=pairing_token,
             pairing_expires_in=pairing_expires_in,
             user_display_name=snipe.user_display_name,
-            base_url=app.config["SNIPEIT_BASE_URL"],
         )
 
     @app.post("/operator/pair-code")
@@ -1603,6 +1942,7 @@ def create_app(
             return redirect(url_for("operator_panel"))
         try:
             operator_name, operator_user_id, operator_email = operator_session_values()
+            undo_token = secrets.token_urlsafe(24)
             if operation == "checkout":
                 user_id = int(request.form.get("user_id", "").strip())
                 user = snipe.get_user(user_id)
@@ -1617,6 +1957,7 @@ def create_app(
                     operator_user_id,
                     operator_email,
                     batch_mode,
+                    undo_token,
                 )
                 description = "masowego wydania" if batch_mode else "wydania"
                 success_message = f"Terminal przełączony do {description} dla: {name}."
@@ -1629,6 +1970,7 @@ def create_app(
                     operator_user_id,
                     operator_email,
                     batch_mode,
+                    undo_token,
                 )
                 description = "masowego zwrotu" if batch_mode else "zwrotu"
                 success_message = f"Terminal przełączony do {description}."
@@ -1651,9 +1993,44 @@ def create_app(
                     result="success",
                     message=success_message,
                 )
-                flash(success_message, "terminal-ready")
+                session["undo_token"] = undo_token
         except (ValueError, SnipeError) as exc:
             flash(str(exc), "error")
+        return redirect(url_for("operator_panel"))
+
+    def undo_seconds_left(terminal_id: str) -> int:
+        undo_token = str(session.get("undo_token") or "")
+        if not undo_token:
+            return 0
+        return store.undo_seconds_left(terminal_id, undo_token, UNDO_TTL_SECONDS)
+
+    @app.post("/operator/undo")
+    @operator_required
+    def operator_undo() -> Any:
+        undo_token = str(session.pop("undo_token", "") or "")
+        terminal_record = (
+            store.undo_reconfigure(
+                str(session.get("active_terminal_id") or ""),
+                undo_token,
+                UNDO_TTL_SECONDS,
+            )
+            if undo_token
+            else None
+        )
+        if terminal_record:
+            message = "Cofnięto zmianę operacji."
+            terminal_log(
+                terminal_record,
+                action="mode_change",
+                result="success",
+                message=message,
+            )
+            flash(message, "success")
+        else:
+            flash(
+                "Nie można już cofnąć tej zmiany. Terminal był w użyciu albo minął czas.",
+                "toast-warning",
+            )
         return redirect(url_for("operator_panel"))
 
     @app.post("/operator/pairing-qr/create")
@@ -1780,6 +2157,7 @@ def create_app(
             {
                 "status": "paired" if is_paired else "ended",
                 "terminal_id": terminal_id if is_paired else "",
+                "undo_seconds": undo_seconds_left(terminal_id) if is_paired else 0,
             }
         )
         response.headers["Cache-Control"] = "no-store"
@@ -1801,22 +2179,6 @@ def create_app(
                 message="Operator anulował oczekujące parowanie QR.",
             )
         session.pop("pending_pair_token", None)
-        return redirect(url_for("operator_panel"))
-
-    @app.post("/operator/test")
-    @operator_required
-    def operator_test() -> Any:
-        try:
-            snipe.test_connection()
-            for status_name in (
-                app.config["SNIPEIT_STATUS_CHECKOUT"],
-                app.config["SNIPEIT_STATUS_READY"],
-                app.config["SNIPEIT_STATUS_SERVICE"],
-            ):
-                snipe.get_status_label_exact(status_name)
-            flash("Połączenie i wymagane statusy Snipe-IT są poprawne.", "success")
-        except SnipeError as exc:
-            flash(str(exc), "error")
         return redirect(url_for("operator_panel"))
 
     @app.get("/operator/logs")
@@ -2073,6 +2435,7 @@ def create_app(
                 batch_remove_item=batch_remove_item,
                 scan_field_name=f"scan_{secrets.token_hex(8)}",
                 terminal_id=terminal_id,
+                seamless_loading=bool(app.config["TERMINAL_SEAMLESS_LOADING"]),
                 asset_images_enabled=app.config["ASSET_IMAGES_ENABLED"],
                 bridge_version=app.config["BRIDGE_VERSION"],
                 result=result,
@@ -2096,6 +2459,8 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
             return response
         if terminal_record["is_paired"]:
+            if request.args.get("used") == "1":
+                store.touch_terminal(terminal_id)
             target_user_id = terminal_record["target_user_id"] or 0
             return_choice = terminal_record["return_choice"] or "-"
             response = Response(
@@ -2103,7 +2468,8 @@ def create_app(
                 f"{terminal_record['operation_mode']}:"
                 f"{int(terminal_record['batch_mode'])}:"
                 f"{target_user_id}:{return_choice}:"
-                f"{terminal_record['updated_at']}",
+                f"{terminal_record['updated_at']}:"
+                f"{terminal_record['language'] or '-'}",
                 mimetype="text/plain",
             )
         else:
@@ -2120,7 +2486,17 @@ def create_app(
         terminal_id = get_terminal_id()
         terminal_record = store.get_terminal(terminal_id) if terminal_id else None
         if not terminal_record:
-            return redirect(url_for("terminal"))
+            # The short address is all that can reasonably be typed on a handheld.
+            terminal_id = known_terminal_id()
+            if terminal_id:
+                return redirect(url_for("terminal_diagnostics", t=terminal_id))
+            terminal_record = store.create_terminal()
+            terminal_id = terminal_record["terminal_id"]
+            return set_terminal_cookie(
+                redirect(url_for("terminal_diagnostics", t=terminal_id)),
+                terminal_id,
+                terminal_record.pop("_access_token"),
+            )
         saved = False
         if request.method == "POST":
             diagnostic_values = {
@@ -2130,6 +2506,8 @@ def create_app(
                     "viewport",
                     "body",
                     "scroll",
+                    "avail",
+                    "layout",
                     "user_agent",
                     "profile",
                 )
@@ -2530,7 +2908,6 @@ def create_app(
             store.touch_terminal(terminal_id)
             failed: list[dict[str, Any]] = []
             successful = 0
-            error_messages: list[str] = []
             for item in items:
                 asset = item.get("asset") or {}
                 action = str(asset.get("_bridge_operation") or "checkout")
@@ -2548,14 +2925,7 @@ def create_app(
                         message=item_message,
                     )
                 except (SnipeError, ValueError, KeyError, TypeError) as exc:
-                    failed.append(item)
-                    asset_label = (
-                        asset.get("asset_tag")
-                        or asset.get("name")
-                        or asset.get("id")
-                    )
-                    item_message = f"{asset_label}: {exc}"
-                    error_messages.append(item_message)
+                    failed.append({**item, "error": str(exc)[:160]})
                     terminal_log(
                         terminal_record,
                         scan_value=item.get("scan_value"),
@@ -2567,10 +2937,13 @@ def create_app(
                         message=str(exc),
                     )
 
-            store.clear_batch_items(terminal_id)
+            # What failed stays on the list with its reason, ready to try again.
+            store.replace_batch_items(terminal_id, failed)
             if failed:
-                details = "; ".join(error_messages)
-                message = f"Wykonano {successful}/{len(items)}. Do ponowienia: {details}"
+                message = (
+                    f"Wykonano: {successful}/{len(items)}. "
+                    "Nieudane pozycje zostały na liście."
+                )
                 return terminal_redirect(terminal_id, result="error", msg=message)
             operation_label = (
                 "masowe wydanie"

@@ -7,31 +7,34 @@
   <meta name="viewport" content="width=320, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>{{ app_name }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='87') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='92') }}">
+  {#- Text on configured colours must stay readable on the terminal as well. -#}
+  {%- macro text_on(color) -%}
+    {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
+    {{ '#151515' if luma > 140 else '#ffffff' }}
+  {%- endmacro %}
   <style type="text/css">
-    .header-table { border-bottom-color: {{ primary_color }}; color: {{ primary_color }}; background-color: {{ header_color }}; }
-    .scan-button, .pairing-scan-button { border-color: {{ primary_color }}; background-color: {{ primary_color }}; }
-    .scan-input, .target-box, .terminal-screen-guard-box { border-color: {{ primary_color }}; }
-    .batch-heading { border-bottom-color: {{ primary_color }}; color: {{ primary_color }}; }
+    .header-table { border-bottom-color: {{ header_color }}; color: {{ text_on(header_color) }}; background-color: {{ header_color }}; }
+    .scan-button, .pairing-scan-button, .terminal-screen-guard-box a { border-color: {{ primary_color }}; color: {{ text_on(primary_color) }}; background-color: {{ primary_color }}; }
+    .batch-hold-fill { background-color: {{ primary_color }}; }
     .confirm { background-color: {{ accent_color }}; }
-    .terminal-language-switch a.active { border-color: {{ primary_color }}; background-color: {{ primary_color }}; }
+    .terminal-language-switch a.active { border-color: {{ primary_color }}; color: {{ text_on(primary_color) }}; background-color: {{ primary_color }}; }
   </style>
 </head>
 <body class="{% if not terminal.is_paired %}pairing-page{% endif %}" onload="terminalReady()">
   {% macro asset_summary(asset, match_fields=none) -%}
-    {% if asset_images_enabled and asset.image %}<div class="asset-image-box"><img class="asset-image" src="{{ url_for('terminal_image') }}?t={{ terminal_id }}&amp;asset={{ asset.id }}&amp;v=74" width="78" height="72" alt="Zdjęcie sprzętu"></div>{% endif %}
-    {% if asset.category and asset.category.name %}
-      <div id="asset-category-anchor" class="asset-category" title="{{ asset.category.name|e }}">{{ asset.category.name|truncate(60, true, '…') }}</div>
-    {% elif asset.model and asset.model.category and asset.model.category.name %}
-      <div id="asset-category-anchor" class="asset-category" title="{{ asset.model.category.name|e }}">{{ asset.model.category.name|truncate(60, true, '…') }}</div>
-    {% endif %}
-    <div class="asset-model{% if not asset.model %} missing{% endif %}" title="{{ asset_model_label(asset)|e }}">{{ asset_model_label(asset)|truncate(60, true, '…') }}</div>
-    {% if asset.name %}<div class="asset-name">Nazwa: {{ asset.name }}</div>{% endif %}
-    <table class="details" cellspacing="0" cellpadding="0">
-      <tr><td>Asset Tag</td><td><b>{{ asset.asset_tag or asset.id }}</b></td></tr>
-      {% if asset._bridge_uam_asset_tag %}<tr><td>UAM Asset Tag</td><td><b>{{ asset._bridge_uam_asset_tag }}</b></td></tr>{% endif %}
-      <tr><td>S/N</td><td>{{ asset.serial or '—' }}</td></tr>
-      {% if match_fields is not none %}<tr><td>Dopasowano po:</td><td>{{ match_fields }}</td></tr>{% endif %}
+    <table class="asset-table" cellspacing="0" cellpadding="0">
+      <tr>
+        {% if asset_images_enabled and asset.image %}<td class="asset-image-cell"><img class="asset-image" src="{{ url_for('terminal_image') }}?t={{ terminal_id }}&amp;asset={{ asset.id }}&amp;v=74" width="78" height="72" alt="Zdjęcie sprzętu"></td>{% endif %}
+        <td class="asset-text">
+          <div class="asset-model{% if not asset.model %} missing{% endif %}" title="{{ asset_model_label(asset)|e }}">{{ asset_model_label(asset)|truncate(60, true, '…') }}</div>
+          <div class="asset-tag"><b>{{ asset.asset_tag or asset.id }}</b></div>
+          {% if asset._bridge_uam_asset_tag %}<div class="asset-line"><span>UAM Asset Tag</span> <b>{{ asset._bridge_uam_asset_tag }}</b></div>{% endif %}
+          <div class="asset-line"><span>S/N</span> {{ asset.serial or '—' }}</div>
+          {% if asset.name %}<div class="asset-line"><span>Nazwa:</span> {{ asset.name }}</div>{% endif %}
+          {% if match_fields is not none %}<div class="asset-line"><span>Dopasowano po:</span> {{ match_fields }}</div>{% endif %}
+        </td>
+      </tr>
     </table>
   {%- endmacro %}
   <div id="terminal-screen-guard" class="terminal-screen-guard">
@@ -41,15 +44,26 @@
       <a href="{{ url_for('operator_panel') }}">PRZEJDŹ DO PANELU OPERATORA</a>
     </div>
   </div>
+  <div id="terminal-screen">
+  <!--screen-start-->
+  {% if seamless_loading %}
+  {# Part of the replaced screen, so that these texts follow its language. #}
+  <div id="terminal-loading" class="terminal-loading">Wczytywanie…</div>
+  <div id="terminal-no-answer" class="hidden-form">Brak odpowiedzi serwera. Sprawdź stan i spróbuj ponownie.</div>
+  {% endif %}
   <table class="header-table" cellspacing="0" cellpadding="0">
     <tr>
-      <td class="header-title"><b>{{ terminal_title|upper }}</b></td>
+      <td class="header-title"><b>{% if not terminal.is_paired or terminal.operation_mode == 'setup' %}{{ terminal_title|upper }}{% elif terminal.operation_mode == 'checkin' %}{% if pending %}Zwrot od:{% elif terminal.batch_mode %}Masowy zwrot{% else %}Zwrot{% endif %}{% elif terminal.batch_mode %}{% if batch_remove_item %}Masowe wydanie{% else %}Masowe wydanie dla:{% endif %}{% else %}Wydanie dla:{% endif %}</b></td>
+      {% if terminal.is_paired and terminal.operation_mode != 'setup' and terminal.batch_mode %}<td class="header-count"><b>{{ batch_items|length }} szt.</b></td>{% endif %}
       {% if not terminal.is_paired %}<td class="header-language-cell"><div class="terminal-language-switch"><a{% if app_language == 'pl' %} class="active"{% endif %} href="{{ url_for('set_language', language='pl', next=url_for('terminal', t=terminal_id)) }}">PL</a><a{% if app_language == 'en' %} class="active"{% endif %} href="{{ url_for('set_language', language='en', next=url_for('terminal', t=terminal_id)) }}">EN</a></div></td>{% endif %}
     </tr>
   </table>
 
   {% if terminal.is_paired and terminal.operation_mode != 'setup' and result and message %}
-    <div class="message-slot"><div class="message {{ result|e }}">{{ message }}{% if message_count %}<span class="message-count">{{ message_count }} szt.</span>{% endif %}</div></div>
+    {# The first word of a success becomes a headline that is readable at a glance. #}
+    {% set headline = message.split(' ')[0] %}
+    {% if result == 'success' and headline in ('Przypisano', 'Przyjęto', 'Dodano', 'Usunięto', 'Zakończono') %}{% set details = message[headline|length + 1:] %}{% else %}{% set headline = message %}{% set details = '' %}{% endif %}
+    <div class="message {{ result|e }}"><b{% if headline|length > 60 %} class="message-long"{% endif %}>{{ headline }}</b>{% if details or message_count %}<span>{{ details }}{% if message_count %} {{ message_count }} szt.{% endif %}</span>{% endif %}</div>
   {% endif %}
 
   {% if not terminal.is_paired %}
@@ -78,103 +92,127 @@
     </form>
   {% elif pending %}
     {% set asset = pending.asset %}
-    <div class="target-box">
-      {% if terminal.operation_mode == 'checkin' %}
-        {% set assigned = asset.assigned_to %}
-        <div class="label">AKTUALNIE PRZYPISANO</div>
-        <b>{{ assigned.name or assigned.username or assigned.email or assigned.id }}</b>
-        {% if assigned.email %}<span>{{ assigned.email }}</span>{% endif %}
-        <span class="target-status">Po zwrocie: {{ asset._bridge_status_name }}</span>
-      {% else %}
-        <div class="label">ODBIORCA</div>
-        <b>{{ terminal.target_name }}</b>
-      {% endif %}
+    {% if terminal.operation_mode == 'checkin' %}
+    {% set assigned = asset.assigned_to %}
+    <div class="who">
+      <b>{{ assigned.name or assigned.username or assigned.email or assigned.id }}</b>
+      <span class="who-status">Po zwrocie: {{ asset._bridge_status_name }}</span>
     </div>
-    <div class="panel">
-      <div class="label">POTWIERDŹ SPRZĘT</div>
-      {{ asset_summary(asset, pending.match_fields) }}
-      <form id="primary-form" method="post" action="{{ url_for('terminal_confirm') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-        <input id="primary" class="button confirm" type="submit" value="{% if terminal.operation_mode == 'checkin' %}PRZYJMIJ{% else %}PRZYPISZ{% endif %}" autofocus>
-      </form>
-      <form id="cancel-form" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-        <input class="button cancel" type="submit" value="ANULUJ">
-      </form>
-      <div class="key-hint">Zielony zatwierdza, czerwony anuluje.</div>
+    {% else %}
+    <div class="who">
+      <b>{{ terminal.target_name }}</b>
     </div>
+    {% endif %}
+    <div class="block">{{ asset_summary(asset, pending.match_fields) }}</div>
+    <table class="two-buttons" cellspacing="0" cellpadding="0">
+      <tr>
+        <td>
+          <form id="primary-form" method="post" action="{{ url_for('terminal_confirm') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input id="primary" class="button half confirm" type="submit" value="{% if terminal.operation_mode == 'checkin' %}PRZYJMIJ{% else %}PRZYPISZ{% endif %}" autofocus>
+          </form>
+        </td>
+        <td class="button-gap"></td>
+        <td>
+          <form id="cancel-form" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input class="button half cancel" type="submit" value="ANULUJ">
+          </form>
+        </td>
+      </tr>
+    </table>
+    <div class="key-hint">Zielony zatwierdza, czerwony anuluje.</div>
   {% elif batch_remove_item %}
     {% set asset = batch_remove_item.asset %}
-    <div class="panel batch-remove-confirm">
-      <div class="label">USUNĄĆ Z LISTY?</div>
-      {{ asset_summary(asset) }}
-      <form id="primary-form" method="post" action="{{ url_for('terminal_remove_batch_item') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-        <input type="hidden" name="asset_id" value="{{ asset.id }}">
-        <input id="primary" class="button confirm" type="submit" value="USUŃ Z LISTY" autofocus>
-      </form>
-      <form id="cancel-form" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-        <input class="button cancel" type="submit" value="ANULUJ">
-      </form>
-      <div class="key-hint">Zielony usuwa, czerwony anuluje.</div>
-    </div>
+    <div class="who who-question"><b>Usunąć z listy?</b></div>
+    <div class="block">{{ asset_summary(asset) }}</div>
+    <table class="two-buttons" cellspacing="0" cellpadding="0">
+      <tr>
+        <td>
+          <form id="primary-form" method="post" action="{{ url_for('terminal_remove_batch_item') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input type="hidden" name="asset_id" value="{{ asset.id }}">
+            <input id="primary" class="button half confirm" type="submit" value="USUŃ" autofocus>
+          </form>
+        </td>
+        <td class="button-gap"></td>
+        <td>
+          <form id="cancel-form" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input class="button half cancel" type="submit" value="ANULUJ">
+          </form>
+        </td>
+      </tr>
+    </table>
+    <div class="key-hint">Zielony usuwa, czerwony anuluje.</div>
   {% else %}
-    <div class="target-box{% if terminal.batch_mode %} batch-target{% endif %}">
-      {% if terminal.operation_mode == 'checkin' %}
-        <div class="label">{% if terminal.batch_mode %}MASOWY ZWROT{% else %}TRYB ZWROTU{% endif %}</div>
-        <b>{% if terminal.return_choice == 'service' %}Oczekujące{% else %}Gotowy do wydania{% endif %}</b>
-        {% if terminal.return_choice == 'service' %}<span>Uwagi: Wymaga serwisu</span>{% endif %}
-      {% else %}
-        <div class="label">{% if terminal.batch_mode %}MASOWE WYDANIE · ODBIORCA{% else %}ODBIORCA{% endif %}</div>
-        <b>{{ terminal.target_name }}</b>
-        <span>{{ terminal.target_email }}</span>
-      {% endif %}
+    {% if terminal.operation_mode == 'checkin' %}
+    <div class="who">
+      <span class="who-label">Status po przyjęciu</span>
+      <b>{% if terminal.return_choice == 'service' %}Oczekujące{% else %}Gotowy do wydania{% endif %}</b>
+      {% if terminal.return_choice == 'service' %}<span>Uwagi: Wymaga serwisu</span>{% endif %}
     </div>
-    <div class="panel scan-panel{% if terminal.batch_mode %} batch-scan-panel{% endif %}">
+    {% else %}
+    <div class="who">
+      <b>{{ terminal.target_name }}</b>
+      {% if terminal.target_email %}<span>{{ terminal.target_email }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="block">
       <div class="label">{% if terminal.operation_mode == 'checkin' %}ZESKANUJ ZWRACANY SPRZĘT{% else %}ZESKANUJ SPRZĘT{% endif %}</div>
       <form id="primary-form" method="post" action="{{ url_for('terminal_scan') }}?t={{ terminal_id }}&amp;field={{ scan_field_name }}" autocomplete="off" onsubmit="return prepareScanSubmit()">
-        <input id="{{ scan_field_name }}" class="scan-input" type="text" name="{{ scan_field_name }}" value="" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus onblur="schedulePrimaryFocus()" onkeydown="return handleScanEnter(event)" onkeypress="return handleScanEnter(event)" onkeyup="return handleScanEnter(event)">
-        <input class="button scan-button" type="submit" value="OK" onclick="return authorizeScanButton()">
+        {% if terminal.batch_mode %}
+        <table class="scan-row" cellspacing="0" cellpadding="0"><tr>
+          <td class="scan-row-field"><input id="{{ scan_field_name }}" class="scan-input scan-beside" type="text" name="{{ scan_field_name }}" value="" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus onblur="schedulePrimaryFocus()" onkeydown="return handleScanEnter(event)" onkeypress="return handleScanEnter(event)" onkeyup="return handleScanEnter(event)"></td>
+          <td><input class="button scan-button scan-ok" type="submit" value="OK" onclick="return authorizeScanButton()"></td>
+        </tr></table>
+        {% else %}
+        <input id="{{ scan_field_name }}" class="scan-input scan-wide" type="text" name="{{ scan_field_name }}" value="" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus onblur="schedulePrimaryFocus()" onkeydown="return handleScanEnter(event)" onkeypress="return handleScanEnter(event)" onkeyup="return handleScanEnter(event)">
+        <input class="button scan-button wide" type="submit" value="OK" onclick="return authorizeScanButton()">
+        {% endif %}
       </form>
     </div>
 
     {% if terminal.batch_mode %}
-      <div class="panel batch-panel">
-        <table class="batch-heading" cellspacing="0" cellpadding="0"><tr><td>LISTA</td><td><b>{{ batch_items|length }} szt.</b></td></tr></table>
-        {% if batch_items %}
-          <div class="batch-list">
-            {% for item in batch_items %}
-              {% set asset = item.asset %}
-              {% set batch_label = asset_model_label(asset) %}
+      {% if batch_items %}
+        <div class="block">
+          <form id="batch-confirm-form" method="post" action="{{ url_for('terminal_confirm_batch') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input class="button confirm wide" type="submit" value="ZATWIERDŹ LISTĘ ({{ batch_items|length }} SZT.)">
+          </form>
+        </div>
+        <div class="batch-list">
+          {% for item in batch_items|reverse %}
+            {% set asset = item.asset %}
+            {% set batch_label = asset_model_label(asset) %}
               <div id="batch-row-{{ loop.index }}" class="batch-row batch-hold-row" unselectable="on" onmousedown="return startBatchHold(event, {{ asset.id }}, 'batch-row-{{ loop.index }}', 'batch-hold-fill-{{ loop.index }}')" onmouseup="return finishBatchHold(event)" onmouseleave="cancelBatchHold(false)" onclick="return finishBatchRowClick(event)" oncontextmenu="return blockTerminalContextMenu(event, {{ asset.id }})" onselectstart="return blockBatchSelection(event)">
-                <b>{{ asset.asset_tag or asset.id }}</b>
-                <span title="{{ batch_label|e }}">{{ batch_label|truncate(60, true, '…') }}</span>
-                {% if terminal.operation_mode == 'checkin' and asset.assigned_to %}<small>{{ asset.assigned_to.name or asset.assigned_to.email or asset.assigned_to.id }}</small>{% endif %}
+                <table class="batch-row-table" cellspacing="0" cellpadding="0"><tr>
+                  <td class="batch-row-text">
+                    <b>{{ asset.asset_tag or asset.id }}</b>
+                    <span title="{{ batch_label|e }}">{{ batch_label|truncate(60, true, '…') }}</span>
+                    {% if terminal.operation_mode == 'checkin' and asset.assigned_to %}<small>{{ asset.assigned_to.name or asset.assigned_to.email or asset.assigned_to.id }}</small>{% endif %}
+                    {% if item.error %}<em>{{ item.error }}</em>{% endif %}
+                  </td>
+                  <td class="batch-row-action"><a class="batch-remove-choice-button" href="#" unselectable="on" onmousedown="return stopBatchRemoveChoiceEvent(event)" onmouseup="return stopBatchRemoveChoiceEvent(event)" onclick="return chooseBatchRemove(event, {{ asset.id }})">USUŃ</a></td>
+                </tr></table>
                 <i class="batch-hold-track"><i id="batch-hold-fill-{{ loop.index }}" class="batch-hold-fill"></i></i>
-                <div class="batch-remove-choice">
-                  <a class="batch-remove-choice-button" href="#" unselectable="on" onmousedown="return stopBatchRemoveChoiceEvent(event)" onmouseup="return stopBatchRemoveChoiceEvent(event)" onclick="return chooseBatchRemove(event, {{ asset.id }})">WYBIERZ DO USUNIĘCIA</a>
-                </div>
               </div>
-            {% endfor %}
-          </div>
+          {% endfor %}
+        </div>
           <form id="batch-remove-review-form" class="hidden-form" method="post" action="{{ url_for('terminal_review_batch_remove') }}?t={{ terminal_id }}">
             <input id="batch-remove-asset-id" type="hidden" name="asset_id" value="">
           </form>
-          <form id="batch-confirm-form" method="post" action="{{ url_for('terminal_confirm_batch') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-            <input class="button confirm batch-confirm-button" type="submit" value="ZATWIERDŹ LISTĘ ({{ batch_items|length }} SZT.)">
-          </form>
-          <form id="cancel-form" method="post" action="{{ url_for('terminal_clear_batch') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-            <input class="button cancel" type="submit" value="WYCZYŚĆ LISTĘ">
-          </form>
-        {% else %}
-          <p class="muted batch-empty">Skanuj kolejne urządzenia. Zatwierdzenie pojawi się po dodaniu pierwszego.</p>
-        {% endif %}
-      </div>
+        <form id="cancel-form" class="session-form" method="post" action="{{ url_for('terminal_clear_batch') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+          <input class="button small clear" type="submit" value="WYCZYŚĆ LISTĘ">
+        </form>
+      {% else %}
+        <p class="muted batch-empty">Skanuj kolejne urządzenia. Zatwierdzenie pojawi się po dodaniu pierwszego.</p>
+      {% endif %}
     {% endif %}
 
     <form class="session-form" method="post" action="{{ url_for('terminal_unpair') }}?t={{ terminal_id }}">
-      <input class="button change" type="submit" value="ZAKOŃCZ SESJĘ">
+      <input class="button small change" type="submit" value="ZAKOŃCZ SESJĘ">
     </form>
   {% endif %}
 
-  <div class="footer">v{{ bridge_version }} · Terminal {{ terminal_id[:8] }}</div>
+  <div class="footer">{% if not terminal.is_paired %}<a href="{{ url_for('terminal_diagnostics') }}?t={{ terminal_id }}">v{{ bridge_version }} · Terminal {{ terminal_id[:8] }}</a>{% else %}v{{ bridge_version }} · Terminal {{ terminal_id[:8] }}{% endif %}</div>
+  <!--screen-end-->
+  </div>
   <script type="text/javascript">
     var terminalActionLocked = false;
     var scanSubmitTimer = null;
@@ -184,13 +222,15 @@
     var lastActivitySignal = 0;
     var terminalPollTimer = null;
     var terminalPollInFlight = false;
+    var terminalPollRequest = null;
+    var terminalWasUsed = false;
     var batchHoldTimer = null;
     var batchHoldRow = null;
     var batchHoldFill = null;
     var batchHoldProgress = 0;
     var batchHoldStartX = 0;
     var batchHoldStartY = 0;
-    var terminalStatusSignature = "{% if terminal.is_paired %}paired:{{ terminal.operation_mode }}:{{ 1 if terminal.batch_mode else 0 }}:{{ terminal.target_user_id or 0 }}:{{ terminal.return_choice or '-' }}:{{ terminal.updated_at }}{% else %}waiting:{{ terminal.pair_code }}{% endif %}";
+    var terminalStatusSignature = "{% if terminal.is_paired %}paired:{{ terminal.operation_mode }}:{{ 1 if terminal.batch_mode else 0 }}:{{ terminal.target_user_id or 0 }}:{{ terminal.return_choice or '-' }}:{{ terminal.updated_at }}:{{ terminal.language or '-' }}{% else %}waiting:{{ terminal.pair_code }}{% endif %}";
 
     function getPrimaryItem() {
       var item = document.getElementById('primary');
@@ -225,18 +265,6 @@
         var item = getPrimaryItem();
         if (item && item.type == 'text') { focusPrimary(); }
       }, 0);
-    }
-
-    function alignAssetCategory() {
-      var item = document.getElementById('asset-category-anchor');
-      var current = item;
-      var top = 0;
-      if (!item) { return; }
-      while (current) {
-        top += current.offsetTop || 0;
-        current = current.offsetParent;
-      }
-      window.scrollTo(0, Math.max(0, top - 5));
     }
 
     function scanHasValue() {
@@ -335,7 +363,8 @@
         scanSubmitAuthorized = true;
       }
       terminalActionLocked = true;
-      form.submit();
+      {% if seamless_loading %}requestScreen('POST', form.action, formData(form));{% else %}form.submit();{% endif %}
+
       return true;
     }
 
@@ -392,10 +421,190 @@
       scheduleTerminalPoll(0);
     }
 
+    {% if seamless_loading %}
+    /*
+     * Replace the screen without opening a new page, so that the browser does
+     * not show its bar. Everything here must work in IE Mobile 6. When anything
+     * is unexpected, open the terminal page normally. A form is sent again only
+     * with the same key, by which the server recognizes it and runs it once.
+     */
+    var screenRequest = null;
+    var screenTimer = null;
+    var screenLoadingTimer = null;
+    var screenUpdates = 0;
+
+    function openTerminalPage(problem) {
+      var address = '{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime();
+      var text = document.getElementById('terminal-no-answer');
+      if (problem && text) {
+        address += '&result=error&msg=' + encodeURIComponent(text.innerHTML);
+      }
+      window.location.replace(address);
+    }
+
+    /*
+     * IE 6 keeps only two connections to a server. A page load used to end the
+     * background ones. Now a form has to do it, or it could wait behind them.
+     */
+    function stopStatusPoll() {
+      var request = terminalPollRequest;
+      if (terminalPollTimer !== null) { window.clearTimeout(terminalPollTimer); terminalPollTimer = null; }
+      terminalPollRequest = null;
+      terminalPollInFlight = false;
+      if (request) {
+        try { request.abort(); } catch (ignore) {}
+      }
+    }
+
+    function formData(form) {
+      var parts = [];
+      var index;
+      var field;
+      for (index = 0; index < form.elements.length; index += 1) {
+        field = form.elements[index];
+        if (field.name && (field.type == 'text' || field.type == 'hidden')) {
+          parts[parts.length] = encodeURIComponent(field.name) + '=' + encodeURIComponent(field.value);
+        }
+      }
+      return parts.join('&');
+    }
+
+    function showScreenLoading(visible) {
+      var item = document.getElementById('terminal-loading');
+      if (screenLoadingTimer !== null) { window.clearTimeout(screenLoadingTimer); screenLoadingTimer = null; }
+      if (!item) { return; }
+      if (!visible) { item.style.display = 'none'; return; }
+      screenLoadingTimer = window.setTimeout(function() { item.style.display = 'block'; }, 400);
+    }
+
+    function newFormKey() {
+      var digits = '0123456789abcdef';
+      var key = '';
+      while (key.length < 32) { key += digits.charAt(Math.floor(Math.random() * 16)); }
+      return key;
+    }
+
+    function requestScreen(method, address, data) {
+      terminalActionLocked = true;
+      stopStatusPoll();
+      showScreenLoading(true);
+      if (method == 'POST') {
+        data += (data ? '&' : '') + 'idempotency_key=' + newFormKey();
+      }
+      sendScreenRequest(method, address, data, 1);
+    }
+
+    /* Old browsers sometimes lose a form on the way, so silence is not trusted. */
+    function sendScreenRequest(method, address, data, attempt) {
+      var request = makeStatusRequest();
+      if (!request) {
+        openTerminalPage(true);
+        return;
+      }
+      screenRequest = request;
+      screenTimer = window.setTimeout(function() {
+        if (screenRequest !== request) { return; }
+        screenRequest = null;
+        try { request.abort(); } catch (ignore) {}
+        if (attempt < 3) {
+          sendScreenRequest(method, address, data, attempt + 1);
+        } else {
+          openTerminalPage(true);
+        }
+      }, attempt < 3 ? 7000 : 60000);
+      request.onreadystatechange = function() {
+        if (request.readyState != 4 || screenRequest !== request) { return; }
+        screenRequest = null;
+        window.clearTimeout(screenTimer);
+        /* Leave the handler first: IE frees the request while it still runs. */
+        window.setTimeout(function() {
+          var status = 0;
+          var text = '';
+          try { status = request.status; text = request.responseText || ''; } catch (ignore) {}
+          /* 0 and the 12000 codes of Windows mean that the connection broke. */
+          if ((status == 0 || status >= 12000) && attempt < 3) {
+            window.setTimeout(function() { sendScreenRequest(method, address, data, attempt + 1); }, 500);
+            return;
+          }
+          showScreenLoading(false);
+          if (status != 200) {
+            openTerminalPage(true);
+          } else if (!replaceScreen(text)) {
+            openTerminalPage(false);
+          }
+          request = null;
+        }, 0);
+      };
+      try {
+        request.open(method, address, true);
+        if (method == 'POST') { request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded'); }
+        request.send(method == 'POST' ? data + '&attempt=' + attempt : null);
+      } catch (error) {
+        screenRequest = null;
+        window.clearTimeout(screenTimer);
+        openTerminalPage(true);
+      }
+    }
+
+    function replaceScreen(text) {
+      var startMark = '<!--screen-' + 'start-->';
+      var endMark = '<!--screen-' + 'end-->';
+      var signatureMark = 'terminalStatusSignature = "';
+      var start = text.indexOf(startMark);
+      var end = text.indexOf(endMark);
+      var signature = text.indexOf(signatureMark);
+      var screenBox = document.getElementById('terminal-screen');
+      /* A fresh page now and then gives the memory of an old browser back. */
+      screenUpdates += 1;
+      if (!screenBox || start < 0 || end < start || signature < 0 || screenUpdates > 60) { return false; }
+      if (text.indexOf('{{ terminal_id }}') < 0) { return false; }
+      signature += signatureMark.length;
+      if (scanSubmitTimer !== null) { window.clearTimeout(scanSubmitTimer); scanSubmitTimer = null; }
+      cancelBatchHold(false);
+      screenBox.innerHTML = text.substring(start + startMark.length, end);
+      terminalStatusSignature = text.substring(signature, text.indexOf('"', signature));
+      document.body.className = terminalStatusSignature.indexOf('waiting:') == 0 ? 'pairing-page' : '';
+      scanSubmitAuthorized = false;
+      scanStablePasses = 0;
+      scanLastObservedValue = '';
+      terminalActionLocked = false;
+      prepareScreen();
+      window.scrollTo(0, 0);
+      focusPrimary();
+      window.setTimeout(focusPrimary, 100);
+      scheduleTerminalPoll(500);
+      return true;
+    }
+
+    function bindScreenForm(form) {
+      var check = form.onsubmit;
+      form.onsubmit = function() {
+        if (check) {
+          if (check() === false) { return false; }
+        } else if (terminalActionLocked) {
+          return false;
+        }
+        requestScreen('POST', form.action, formData(form));
+        return false;
+      };
+    }
+
+    function prepareScreen() {
+      var forms = document.getElementsByTagName('form');
+      var index;
+      disableTextSuggestions();
+      for (index = 0; index < forms.length; index += 1) { bindScreenForm(forms[index]); }
+    }
+
+    function reloadTerminalDocument() {
+      requestScreen('GET', '{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime(), null);
+    }
+    {% else %}
     function reloadTerminalDocument() {
       var reloadUrl = '{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime();
       window.location.replace(reloadUrl);
     }
+    {% endif %}
 
     function pollTerminalStatus() {
       if (terminalActionLocked || terminalPollInFlight) { return; }
@@ -403,8 +612,10 @@
       var statusRequest = makeStatusRequest();
       if (!statusRequest) { return; }
       terminalPollInFlight = true;
+      terminalPollRequest = statusRequest;
       statusRequest.onreadystatechange = function() {
-        if (statusRequest.readyState != 4) { return; }
+        if (statusRequest.readyState != 4 || terminalPollRequest !== statusRequest) { return; }
+        terminalPollRequest = null;
         terminalPollInFlight = false;
         if (statusRequest.status == 200) {
           var answer = statusRequest.responseText || '';
@@ -424,7 +635,8 @@
         }
         scheduleTerminalPoll(2500);
       };
-      statusRequest.open('GET', '{{ url_for('terminal_status') }}?t={{ terminal_id }}&_=' + new Date().getTime(), true);
+      statusRequest.open('GET', '{{ url_for('terminal_status') }}?t={{ terminal_id }}&_=' + new Date().getTime() + (terminalWasUsed ? '&used=1' : ''), true);
+      terminalWasUsed = false;
       statusRequest.send(null);
     }
 
@@ -433,10 +645,15 @@
       var now = new Date().getTime();
       if (now - lastActivitySignal < 60000) { return; }
       lastActivitySignal = now;
+      {% if seamless_loading %}
+      /* The next status request carries the signal, to save a connection. */
+      terminalWasUsed = true;
+      {% else %}
       var activityRequest = makeStatusRequest();
       if (!activityRequest) { return; }
       activityRequest.open('POST', '{{ url_for('terminal_touch') }}?t={{ terminal_id }}', true);
       activityRequest.send(null);
+      {% endif %}
       {% endif %}
     }
 
@@ -635,6 +852,8 @@
     function terminalReady() {
       disableTextSuggestions();
       if (guardLargeTerminalScreen()) { return; }
+      {% if seamless_loading %}prepareScreen();{% endif %}
+
       document.onkeydown = handleTerminalKey;
       /*
        * Do not bind hardware actions to keypress. In IE Mobile printable
@@ -648,10 +867,7 @@
       document.oncontextmenu = blockTerminalContextMenu;
       window.onfocus = schedulePrimaryFocus;
       focusPrimary();
-      window.setTimeout(function() {
-        focusPrimary();
-        alignAssetCategory();
-      }, 100);
+      window.setTimeout(focusPrimary, 100);
       scheduleTerminalPoll(500);
     }
   </script>

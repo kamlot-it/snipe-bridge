@@ -1,6 +1,6 @@
 services:
   snipe-terminal-bridge:
-    image: snipe-terminal-bridge:1.0.0-rc14
+    image: snipe-terminal-bridge:1.0.0
     container_name: snipe-terminal-bridge
     restart: unless-stopped
     ports:
@@ -41,6 +41,7 @@ services:
       REQUIRE_SECURE_CONFIG: "true"
       ASSET_IMAGES_ENABLED: "${ASSET_IMAGES_ENABLED:-true}"
       TERMINAL_SAFE_MODE: "${TERMINAL_SAFE_MODE:-false}"
+      TERMINAL_SEAMLESS_LOADING: "${TERMINAL_SEAMLESS_LOADING:-true}"
       QR_PAIR_TTL_MINUTES: "${QR_PAIR_TTL_MINUTES:-2}"
       TERMINAL_IDLE_MINUTES: "${TERMINAL_IDLE_MINUTES:-15}"
       DATABASE_PATH: "/data/bridge.db"

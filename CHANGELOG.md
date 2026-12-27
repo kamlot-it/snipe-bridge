@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.0.0
+
+First stable release. Changes since 1.0.0-rc14:
+
+- redesign the desktop operator panel around a permanent menu with the four operations, the history, the settings, and the terminal state;
+- match the terminal, its safe mode, and its diagnostics to the panel with neutral colors and readable labels;
+- fit asset confirmation on a 320 px terminal screen, with the image beside the data and the two buttons side by side; sizes are matched to a Motorola MC319Z, which draws text larger than a current browser, and the asset category is no longer shown there;
+- show terminal results as a full-width green or red band and the current operation in the terminal header;
+- put the list confirmation directly under the scan field, the newest asset first, and a short remove button in each row;
+- open the terminal diagnostics from the short address `/terminal/diagnostics` and from the version line of an unpaired terminal, with a self-measuring sample of the confirmation screen and a ruler;
+- update the terminal without opening a new page and without the browser bar; `TERMINAL_SEAMLESS_LOADING=false` restores ordinary page loads;
+- recover in seconds when an old browser loses a form on the way: the terminal repeats it with a key by which the server runs it only once, and the container no longer keeps idle connections open;
+- keep failed items on the terminal list after a batch, each with its reason, instead of clearing the whole list;
+- limit messages in terminal addresses, which could exceed what IE 6 accepts;
+- add a language switch to the operator menu;
+- change the language of a paired terminal together with the language of the operator panel;
+- scanning, hardware keys, and forms on the terminal work as before (layout measured on an MC319Z with IE Mobile 6; actions checked in a 320 px browser window);
+- select a recipient first and confirm with a button that repeats the name, such as `Check out to: Alex Morgan`;
+- keep showing what the terminal is set to do after an operation starts;
+- add light and dark themes that follow the system or a choice in the menu;
+- test the Snipe-IT connection and refresh its statuses with the values in the settings form instead of the saved ones, without losing unsaved changes;
+- fit the sign-in page on laptop and phone screens without scrolling;
+- divide the settings into three tabs, move the Snipe-IT connection test there, and use the header color only on the terminal;
+- display the connected terminal ID and remove the Snipe-IT status dot, which was always green without a check;
+- stop pairing-status polling when a form is submitted, so a manual pairing is no longer occasionally lost;
+- run a double-tapped operator or settings form only once, so a second tap no longer clears a list that is already being scanned;
+- offer Undo after starting an operation; it restores the previous operation and its list, unless the terminal was used in the meantime or 30 seconds have passed;
+- show the selected operation, cached results, and loading placeholders at once, then refresh them in the background;
+- add Alt+1 to Alt+4 for the four operations, a swipeable filter sheet on phones, larger tap areas, and page transitions;
+- serve the panel fonts from the application instead of Google Fonts, so the panel works without internet access;
+- keep button text readable with any configured primary color;
+- security: update Authlib to 1.9.2, Pillow to 13.0.0, requests to 2.34.2, and reportlab to 5.1.0; the previous Authlib accepted an identity-provider sign-in without the required nonce;
+- security: require the API token again when the Snipe-IT address points to another server, so that the saved token is not sent there;
+- security: stop an operator panel from controlling a terminal that another operator has paired since, keep the language link from leading to another site, and stop Snipe-IT data from using the internal markers of the translator;
+- translate pages several times faster, which shortens every page load, above all on slow processors;
+- correct the documentation: operation names, result colors on the terminal, a broken link, and advice for terminals behind a reverse proxy;
+- stop the Polish interface from translating stored values in the settings form (for example `Identity Provider`), recipient names, and search queries.
+
 ## 1.0.0-rc14
 
 - translate terminal batch quantities with correct English singular and plural forms (`1 ITEM`, `2 ITEMS`);

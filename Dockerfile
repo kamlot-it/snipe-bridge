@@ -19,4 +19,6 @@ USER nobody
 
 EXPOSE 8080
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "30", "--access-logfile", "-", "--error-logfile", "-", "server.app:app"]
+# IE 6 can send a form without its body over a connection that the server is just
+# closing. Without kept-alive connections every form gets a new one.
+CMD ["gunicorn", "--keep-alive", "0", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "30", "--access-logfile", "-", "--error-logfile", "-", "server.app:app"]

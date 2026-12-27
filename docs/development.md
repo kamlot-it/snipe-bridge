@@ -28,9 +28,11 @@ server/storage.py          SQLite persistence, locking, retention, backup
 server/snipe.py            Snipe-IT REST client and asset lookup
 server/localization.py     Polish/English translation catalog
 server/templates/          Operator and terminal templates
-server/static/             CSS, logo, and favicon
+server/static/             CSS, panel script, icons, fonts, logo, and favicon
 tests/                     Unit and regression tests
 docs/                      User and administrator documentation
+PRODUCT.md                 Users, purpose, and terminology for design work
+.specify/                  Spec Kit templates and the project constitution
 ```
 
 ## Tests
@@ -50,7 +52,8 @@ The regression suite covers, among other behavior:
 - terminal focus and MC31xx green/red keys;
 - operator and terminal localization in Polish and English;
 - batch quantity grammar and protected Snipe-IT field names;
-- secure masking of stored tokens and secrets.
+- secure masking of stored tokens and secrets;
+- repeated forms, undo, and batches with failed items.
 
 When adding user-facing text, update the localization catalog and add a rendered-language assertion for both languages. Do not translate Snipe-IT values such as status names, Asset Tag, serials, e-mail addresses, or user-provided asset data.
 
@@ -66,6 +69,15 @@ The terminal frontend is intentionally not a modern single-page application. Pre
 - green/red hardware-key behavior;
 - ordinary document refresh where old browser engines are unstable with partial updates;
 - no dependency on modern JavaScript frameworks.
+
+`TERMINAL_SEAMLESS_LOADING` is on by default because it was confirmed on an MC319Z with IE Mobile 6. Setting it to `false` restores the ordinary refresh for engines that are unstable with partial updates. When it is on, `terminal.html` requests the same server-rendered page in the background and replaces the part between `<!--screen-start-->` and `<!--screen-end-->`. When you change it:
+
+- write ES3 only, and keep everything the script needs to show inside the replaced part, so that it follows the language;
+- abort the status poll before sending a form, because IE 6 has two connections to a server;
+- repeat a form only with the same `idempotency_key`;
+- open the page normally when anything is unexpected.
+
+The binding rules are in the [project constitution](../.specify/memory/constitution.md).
 
 Test changes in both a current browser and the actual legacy device whenever possible. A desktop responsive emulator is not a substitute for the Windows CE browser engine.
 

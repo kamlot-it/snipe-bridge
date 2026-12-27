@@ -1,0 +1,3 @@
+<div class="language-switch" role="group" aria-label="Język interfejsu">
+  {% for value in ('pl', 'en') %}<a{% if app_language == value %} class="active" aria-current="true"{% endif %} data-language href="{{ url_for('set_language', language=value, next=request.full_path.rstrip('?')) }}">{{ value|upper }}</a>{% endfor %}
+</div>

@@ -1,0 +1,12 @@
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for category, message in messages %}
+    {% if category in ('terminal-ready', 'success', 'info', 'toast-warning', 'toast-error') %}
+      <div class="operator-toast operator-toast-{{ category }}" role="status" aria-live="polite">
+        <strong>{{ message }}</strong>
+        {% if category == 'terminal-ready' %}<span>Kontynuuj na terminalu.</span>{% endif %}
+      </div>
+    {% else %}
+      <div class="notice notice-{{ category }}">{{ message }}</div>
+    {% endif %}
+  {% endfor %}
+{% endwith %}

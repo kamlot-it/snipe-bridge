@@ -1,25 +1,28 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Dziennik | Snipe Bridge{% endblock %}
+{% block view %}data-view="logs"{% endblock %}
+{% block shell_class %}shell-wide{% endblock %}
 {% block content %}
-<section class="hero-row compact-hero logs-hero">
+{% set active_filters = filters.values()|select|list|length %}
+<section class="page-head">
   <div>
-    <p class="eyebrow">Dziennik operacji</p>
-    <h1>Historia działań</h1>
-    <p class="log-access-note">
-      {% if operator_is_admin %}Widok administratora: operacje wszystkich użytkowników.{% else %}Wyświetlane są wyłącznie operacje wykonane przez Ciebie.{% endif %}
-    </p>
+    <h1>Historia operacji</h1>
+    <p class="muted">{% if operator_is_admin %}Widok administratora: operacje wszystkich użytkowników.{% else %}Wyświetlane są wyłącznie operacje wykonane przez Ciebie.{% endif %}</p>
   </div>
-  <div class="log-header-actions">
+  <div class="page-actions" data-region="exports">
+    {% if active_filters %}<a class="text-button" data-live href="{{ url_for('operator_logs') }}">Wyczyść filtry</a>{% endif %}
+    <button class="secondary-button filter-toggle" type="button" data-open-sheet="audit-filters">{{ icon('funnel-simple') }}<span>Filtry{% if active_filters %} ({{ active_filters }}){% endif %}</span></button>
     <a class="secondary-button" href="{{ export_csv_url }}">Eksport CSV</a>
-    <a class="primary-button" href="{{ export_xlsx_url }}">Eksport XLSX</a>
-    <a class="secondary-button" href="{{ url_for('operator_panel') }}">Wróć do panelu</a>
+    <a class="secondary-button" href="{{ export_xlsx_url }}">Eksport XLSX</a>
   </div>
 </section>
 
-{% for error in filter_errors %}<div class="notice notice-error">{{ error }}</div>{% endfor %}
+<div data-region="filter-errors">{% for error in filter_errors %}<div class="notice notice-error">{{ error }}</div>{% endfor %}</div>
 
-<section class="card audit-filter-card">
-  <form method="get" action="{{ url_for('operator_logs') }}" class="audit-filter-grid">
+<dialog class="filters" id="audit-filters">
+  <div class="sheet-handle"><span></span><button class="link-button" type="button" data-close-sheet>Zamknij filtry</button></div>
+  <form method="get" action="{{ url_for('operator_logs') }}" class="audit-filter-grid" data-live data-region="filters">
     <label>Od daty
       <input type="date" name="date_from" value="{{ filters.date_from }}">
     </label>
@@ -57,12 +60,12 @@
     </label>
     <div class="audit-filter-actions">
       <button class="primary-button" type="submit">Filtruj</button>
-      <a class="secondary-button" href="{{ url_for('operator_logs') }}">Wyczyść filtry</a>
+      <a class="secondary-button" data-live data-reset href="{{ url_for('operator_logs') }}">Wyczyść filtry</a>
     </div>
   </form>
-</section>
+</dialog>
 
-<section class="card table-card audit-table-card">
+<section class="audit-results" data-region="results">
   <div class="audit-summary">
     <strong>{{ total }} wpisów</strong>
     {% if total %}<span>Wyświetlane {{ page_start }}–{{ page_end }}</span>{% endif %}
@@ -73,8 +76,8 @@
       <tbody>
       {% for row in logs %}
         <tr class="audit-row audit-row-{{ row.result_tone }}">
-          <td class="mono">{{ row.created_display }}</td>
-          <td><span class="result-pill result-{{ row.result_tone }}">{{ row.result_label }}</span></td>
+          <td class="audit-time">{{ row.created_display }}</td>
+          <td><span class="result-label result-{{ row.result_tone }}">{{ row.result_label }}</span></td>
           <td>{{ row.action_label }}</td>
           <td>
             <span data-no-localize><strong>{{ row.asset_tag or row.scan_value or '—' }}</strong>
@@ -83,7 +86,7 @@
           <td><span data-no-localize>{{ row.target_name or '—' }}</span></td>
           <td>
             <span data-no-localize>{{ row.operator_name or '—' }}
-            {% if row.operator_email %}<small class="table-subline">{{ row.operator_email }}</small>{% endif %}
+            {% if row.operator_email %}<small class="table-subline table-email">{{ row.operator_email }}</small>{% endif %}
             {% if row.operator_user_id %}<small class="table-subline">Snipe ID {{ row.operator_user_id }}</small>{% endif %}</span>
           </td>
           <td>{{ row.message or '—' }}</td>
@@ -95,9 +98,9 @@
     </table>
   </div>
   <nav class="audit-pagination" aria-label="Stronicowanie dziennika">
-    {% if previous_url %}<a class="secondary-button compact" href="{{ previous_url }}">Poprzednia</a>{% else %}<span></span>{% endif %}
+    {% if previous_url %}<a class="secondary-button compact" data-live href="{{ previous_url }}">Poprzednia</a>{% else %}<span></span>{% endif %}
     <strong>Strona {{ page }} z {{ total_pages }}</strong>
-    {% if next_url %}<a class="secondary-button compact" href="{{ next_url }}">Następna</a>{% else %}<span></span>{% endif %}
+    {% if next_url %}<a class="secondary-button compact" data-live href="{{ next_url }}">Następna</a>{% else %}<span></span>{% endif %}
   </nav>
 </section>
 {% endblock %}

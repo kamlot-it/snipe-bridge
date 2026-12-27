@@ -73,7 +73,7 @@ Also verify that the technical API account can read status labels.
 Check:
 
 - the base URL contains the installation root, not `/api/v1`;
-- the token belongs to an active Snipe-IT account;
+- the token belongs to an active Snipe-IT account, and it was entered again after the address changed to another server;
 - the container can resolve and reach the hostname;
 - the certificate is valid for the hostname;
 - the reverse proxy does not block API requests;
@@ -128,7 +128,7 @@ The terminal waits for scanner input to stop changing before it submits. Configu
 
 ## Terminal does not change mode
 
-Mode selection is sent from the operator panel and the terminal refreshes to a cache-busted document. Wait for the short loading state. If one manual refresh loads the correct mode, inspect reverse-proxy caching and disable caching for `/terminal` and terminal status routes.
+Mode selection is sent from the operator panel and the terminal refreshes to a cache-busted document. The operation must be started in the panel; selecting it in the menu is not enough. Safe mode does not check for changes by itself, so press **Refresh mode** there. Otherwise wait a few seconds. If one manual refresh loads the correct mode, inspect reverse-proxy caching and disable caching for `/terminal` and terminal status routes.
 
 Do not use an HTML accelerator, service worker, or proxy rule that caches terminal pages.
 
@@ -141,6 +141,8 @@ TERMINAL_SAFE_MODE=true
 ASSET_IMAGES_ENABLED=false
 ```
 
+To keep the normal terminal view, first try only `TERMINAL_SEAMLESS_LOADING=false`, which returns to ordinary page loads.
+
 Restart the container, end the old session, and pair again. Also close other terminal applications and remove browser plugins/toolbars. Safe mode intentionally sacrifices some dynamic behavior for stability.
 
 ## Wrong or stretched asset image
@@ -149,7 +151,7 @@ Disable asset images to confirm the cause. Images are rendered with their origin
 
 ## Horizontal scrolling or clipped terminal text
 
-The terminal UI targets 320 px. Confirm that the browser is not applying zoom and that the terminal is receiving the terminal stylesheet, not the operator view. Long category and error text should wrap without splitting the entire layout. Include a photo, exact displayed build, language, and route in a bug report.
+The terminal UI targets 320 px. Confirm that the browser is not applying zoom and that the terminal is receiving the terminal stylesheet, not the operator view. Long names and error text should wrap without splitting the entire layout. To measure the screen, see [Terminal layout does not fit the screen](#terminal-layout-does-not-fit-the-screen). Include a photo, exact displayed build, language, and route in a bug report.
 
 ## Duplicate batch item
 
@@ -158,6 +160,23 @@ A duplicate scan is a warning and must not add a second list item. If it does, r
 ## Database is locked
 
 Keep `SQLITE_WAL_ENABLED=true` and do not mount the database on a filesystem with unreliable SQLite locking. Increase `SQLITE_BUSY_TIMEOUT_SECONDS` modestly if storage is slow. Run a single application service sharing one local `/data` volume; SQLite is not intended for multiple independent hosts.
+
+## Terminal layout does not fit the screen
+
+Open `/terminal/diagnostics` on the handheld, or tap the version line at the bottom of the pairing screen. The page starts with a sample of the confirmation screen, then shows the sizes reported by the browser, the measured height of each part of the sample, and a ruler for reading the visible height. **Save result** also records them in the activity history, so they can be read on a computer.
+
+## Terminal shows "Loading" for several seconds
+
+With `TERMINAL_SEAMLESS_LOADING` the terminal repeats a form after 7 seconds without an answer. The container log says what happened:
+
+- `the first copy never arrived`: the terminal browser or the network lost it;
+- `the first copy is running or done`: the server or Snipe-IT was slow, or the answer was lost.
+
+A repeated form is recognized and runs only once. If the first message appears often, check the Wi-Fi signal and whether a reverse proxy keeps idle connections open (see [Installation](installation.md#old-terminals-behind-a-proxy)). `TERMINAL_SEAMLESS_LOADING=false` returns to ordinary page loads.
+
+## Some batch items stay on the list
+
+This is intended. Items that Snipe-IT or the status rules rejected stay on the terminal with the reason, and the rest are done. Solve the cause and confirm the list again, or remove the item. Every attempt is in the operation history.
 
 ## Information to include in a support request
 

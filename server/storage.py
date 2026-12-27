@@ -178,6 +178,25 @@ class Store:
                 )
                 """
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS terminal_undo (
+                    terminal_id TEXT PRIMARY KEY,
+                    token_hash TEXT NOT NULL,
+                    state_json TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS processed_requests (
+                    request_key TEXT PRIMARY KEY,
+                    outcome_json TEXT,
+                    created_at INTEGER NOT NULL
+                )
+                """
+            )
             self._migrate_columns(
                 connection,
                 "terminals",
@@ -967,6 +986,174 @@ class Store:
                 (pair_code, now + self.pair_ttl_seconds, now, terminal_id),
             )
 
+    def set_terminal_language(self, terminal_id: str, language: str) -> None:
+        """Follow the operator's language.
+
+        updated_at stays as it is, because it means that the work on the terminal
+        changed: undo and the terminal's own screen state depend on it.
+        """
+        if language not in {"pl", "en"}:
+            return
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE terminals SET language = ? "
+                "WHERE terminal_id = ? AND is_paired = 1 AND language IS NOT ?",
+                (language, terminal_id, language),
+            )
+
+    # Everything a mode change overwrites, so that it can be undone completely.
+    _UNDO_COLUMNS = (
+        "target_user_id",
+        "target_name",
+        "target_email",
+        "operation_mode",
+        "batch_mode",
+        "return_choice",
+        "batch_assets_json",
+        "pending_asset_json",
+        "pending_scan",
+        "pending_match_fields",
+        "pending_target_user_id",
+    )
+
+    @staticmethod
+    def _undo_token_hash(undo_token: str) -> str:
+        return hashlib.sha256(undo_token.encode("utf-8")).hexdigest()
+
+    def _save_undo(
+        self,
+        connection: sqlite3.Connection,
+        terminal_id: str,
+        undo_token: str,
+        now: int,
+    ) -> None:
+        """Keep the state a mode change replaces, in the same transaction."""
+        if not undo_token:
+            return
+        row = connection.execute(
+            f"SELECT {', '.join(self._UNDO_COLUMNS)} FROM terminals "
+            "WHERE terminal_id = ? AND is_paired = 1 AND operation_lock_token IS NULL",
+            (terminal_id,),
+        ).fetchone()
+        if row:
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO terminal_undo(
+                    terminal_id, token_hash, state_json, created_at
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (
+                    terminal_id,
+                    self._undo_token_hash(undo_token),
+                    json.dumps(dict(row)),
+                    now,
+                ),
+            )
+
+    def undo_seconds_left(
+        self, terminal_id: str, undo_token: str, max_age_seconds: int
+    ) -> int:
+        """Time left to undo, or 0 once undo_reconfigure() would refuse."""
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT undo.created_at FROM terminal_undo AS undo
+                JOIN terminals USING (terminal_id)
+                WHERE terminal_id = ? AND token_hash = ? AND is_paired = 1
+                  AND operation_lock_token IS NULL
+                  AND terminals.updated_at = undo.created_at
+                  AND pending_asset_json IS NULL AND batch_assets_json IS NULL
+                """,
+                (terminal_id, self._undo_token_hash(undo_token)),
+            ).fetchone()
+        if not row:
+            return 0
+        return max(0, int(row["created_at"]) + max_age_seconds - int(time.time()))
+
+    def undo_reconfigure(
+        self, terminal_id: str, undo_token: str, max_age_seconds: int
+    ) -> dict[str, Any] | None:
+        """Restore the previous mode unless the terminal was used since."""
+        now = int(time.time())
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            saved = connection.execute(
+                """
+                DELETE FROM terminal_undo
+                WHERE terminal_id = ? AND token_hash = ? AND created_at >= ?
+                RETURNING state_json, created_at
+                """,
+                (
+                    terminal_id,
+                    self._undo_token_hash(undo_token),
+                    now - max_age_seconds,
+                ),
+            ).fetchone()
+            if not saved:
+                return None
+            state = json.loads(saved["state_json"])
+            assignments = ", ".join(f"{column} = ?" for column in self._UNDO_COLUMNS)
+            # updated_at moves with every scan, so a match means nothing happened.
+            cursor = connection.execute(
+                f"""
+                UPDATE terminals SET {assignments}, last_activity_at = ?,
+                    updated_at = MAX(?, updated_at + 1)
+                WHERE terminal_id = ? AND is_paired = 1
+                  AND operation_lock_token IS NULL AND updated_at = ?
+                  AND pending_asset_json IS NULL AND batch_assets_json IS NULL
+                """,
+                (
+                    *(state[column] for column in self._UNDO_COLUMNS),
+                    now,
+                    now,
+                    terminal_id,
+                    saved["created_at"],
+                ),
+            )
+        return self.get_terminal(terminal_id) if cursor.rowcount else None
+
+    def begin_request(self, request_key: str, ttl_seconds: int) -> bool:
+        """Claim a form submission. False means that it was already sent."""
+        now = int(time.time())
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            # Panel and terminal keep their keys for different times, so remove only
+            # what no one needs, and let an expired key be used again.
+            connection.execute(
+                "DELETE FROM processed_requests "
+                "WHERE created_at < ? OR (request_key = ? AND created_at < ?)",
+                (now - 3600, request_key, now - ttl_seconds),
+            )
+            cursor = connection.execute(
+                "INSERT OR IGNORE INTO processed_requests(request_key, created_at) "
+                "VALUES (?, ?)",
+                (request_key, now),
+            )
+        return cursor.rowcount == 1
+
+    def finish_request(self, request_key: str, outcome: dict[str, Any] | None) -> None:
+        """Save the outcome for repeats, or release the key when there is none."""
+        with self._connect() as connection:
+            if outcome is None:
+                connection.execute(
+                    "DELETE FROM processed_requests WHERE request_key = ?",
+                    (request_key,),
+                )
+            else:
+                connection.execute(
+                    "UPDATE processed_requests SET outcome_json = ? "
+                    "WHERE request_key = ?",
+                    (json.dumps(outcome), request_key),
+                )
+
+    def request_outcome(self, request_key: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT outcome_json FROM processed_requests WHERE request_key = ?",
+                (request_key,),
+            ).fetchone()
+        return json.loads(row["outcome_json"]) if row and row["outcome_json"] else None
+
     def reconfigure_terminal_checkout(
         self,
         terminal_id: str,
@@ -977,9 +1164,12 @@ class Store:
         operator_user_id: int | None = None,
         operator_email: str = "",
         batch_mode: bool = False,
+        undo_token: str = "",
     ) -> dict[str, Any] | None:
         now = int(time.time())
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._save_undo(connection, terminal_id, undo_token, now)
             cursor = connection.execute(
                 """
                 UPDATE terminals
@@ -1015,11 +1205,14 @@ class Store:
         operator_user_id: int | None = None,
         operator_email: str = "",
         batch_mode: bool = False,
+        undo_token: str = "",
     ) -> dict[str, Any] | None:
         if return_choice not in {"ready", "service"}:
             raise ValueError("Nieprawidłowy tryb przyjęcia sprzętu.")
         now = int(time.time())
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._save_undo(connection, terminal_id, undo_token, now)
             cursor = connection.execute(
                 """
                 UPDATE terminals

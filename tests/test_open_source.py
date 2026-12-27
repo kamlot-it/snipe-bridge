@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 
 from server.app import create_app
 from server.localization import PHRASES, localize_html
-from server.snipe import Resolution, SnipeClient
+from server.snipe import Resolution, SnipeClient, SnipeError
 
 
 class SettingsSnipeStub:
@@ -52,6 +52,10 @@ class SettingsSnipeStub:
     @staticmethod
     def get_status_label_exact(name):
         return {"id": 1, "name": name}
+
+    @staticmethod
+    def test_connection():
+        return None
 
 
 @pytest.fixture()
@@ -100,7 +104,7 @@ def admin_login(client):
 
 
 def test_health_and_fresh_terminal(client):
-    assert client.get("/healthz").json["version"] == "1.0.0-rc14"
+    assert client.get("/healthz").json["version"] == "1.0.0"
     terminal = client.get("/terminal", follow_redirects=True)
     body = terminal.get_data(as_text=True)
     assert terminal.status_code == 200
@@ -288,9 +292,9 @@ def test_oidc_admin_group_grants_settings_access(client, app):
 
 def test_english_operator_and_terminal_do_not_mix_reported_phrases(client):
     operator = admin_login(client).get_data(as_text=True)
-    assert "Scan the displayed QR code with the terminal." in operator
+    assert "Scan this code with the terminal" in operator
     assert "The code is single-use. It expires in" in operator
-    assert "Connect the terminal first." in operator
+    assert "Then you choose an operation in the menu." in operator
     assert "Connect terminal, aby" not in operator
     terminal = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
     assert "SCAN PAIRING QR" in terminal
@@ -482,7 +486,7 @@ def test_full_terminal_scan_resolves_hardware_url_segment(client, app):
     assert qr_session.urls == ["https://configured.example/api/v1/hardware/64"]
     assert store.get_pending(terminal_id)["asset"]["id"] == 64
     confirmation = client.get(response.headers["Location"]).get_data(as_text=True)
-    assert "CONFIRM ASSET" in confirmation
+    assert 'id="primary" class="button half confirm" type="submit" value="CHECK OUT"' in confirmation
     assert "IT-0064" in confirmation
 
 
@@ -880,3 +884,782 @@ def test_rc1_organization_specific_custom_field_is_cleared(tmp_path):
     )
     assert second.config["SNIPEIT_CUSTOM_FIELD"] == ""
     assert second.extensions["store"].get_settings()["snipeit_custom_field"] == ""
+
+
+def test_settings_form_keeps_stored_values_in_both_languages(client, app):
+    app.config["IDENTITY_PROVIDER_NAME"] = "Identity Provider"
+    app.config["ORGANIZATION_NAME"] = "Settings Page"
+    admin_login(client)
+    for language, heading in (
+        ("en", "Application settings"),
+        ("pl", "Ustawienia aplikacji"),
+    ):
+        client.get(f"/language/{language}?next=/admin/settings")
+        body = client.get("/admin/settings").get_data(as_text=True)
+        assert heading in body
+        assert 'name="identity_provider_name" value="Identity Provider"' in body
+        assert 'name="organization_name" value="Settings Page"' in body
+
+
+def test_operator_steps_are_localized_and_navigation_is_on_every_page(client):
+    admin_login(client)
+    for language, step, navigation in (
+        ("en", "Scan this code with the terminal", "Operation history"),
+        ("pl", "Zeskanuj ten kod terminalem", "Historia operacji"),
+    ):
+        client.get(f"/language/{language}?next=/")
+        assert step in client.get("/").get_data(as_text=True)
+        for path in ("/", "/operator/logs", "/admin/settings", "/operator/pairing-qr"):
+            assert navigation in client.get(path).get_data(as_text=True)
+
+
+@pytest.mark.parametrize(
+    ("primary", "expected"), [("#FFCD05", "#151515"), ("#102A6B", "#ffffff")]
+)
+def test_button_text_contrasts_with_the_configured_brand_color(
+    client, app, primary, expected
+):
+    app.config["PRIMARY_COLOR"] = primary
+    body = client.get("/login").get_data(as_text=True)
+    assert f"--on-primary:{expected}" in body
+
+
+def paired_operator(client, app):
+    """Sign in and pair a terminal. Returns its ID and the panel body."""
+    admin_login(client)
+    terminal = app.extensions["store"].create_terminal()
+    body = client.get("/").get_data(as_text=True)
+    client.post(
+        "/operator/pair-code",
+        data={"csrf_token": csrf(body), "pair_code": terminal["pair_code"]},
+    )
+    return terminal["terminal_id"], client.get("/").get_data(as_text=True)
+
+
+def start_return(client, terminal_id, body, key, choice="ready", batch="1"):
+    return client.post(
+        "/operator/reconfigure",
+        data={
+            "csrf_token": csrf(body),
+            "idempotency_key": key,
+            "terminal_id": terminal_id,
+            "operation": "checkin",
+            "batch_mode": batch,
+            "return_choice": choice,
+        },
+    )
+
+
+def test_double_tap_runs_an_operation_once_and_keeps_scanned_items(client, app):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    assert start_return(client, terminal_id, body, "a" * 32).status_code == 302
+    store.add_batch_item(terminal_id, {"asset": {"id": 64}})
+
+    repeated = start_return(client, terminal_id, body, "a" * 32)
+    assert repeated.status_code == 302
+    assert len(store.get_batch_items(terminal_id)) == 1
+    changes = [r for r in store.recent_logs() if r["action"] == "mode_change"]
+    assert len(changes) == 1
+
+    # A new form, or another choice in the same form, is a new action.
+    start_return(client, terminal_id, body, "a" * 32, choice="service")
+    assert store.get_terminal(terminal_id)["return_choice"] == "service"
+    start_return(client, terminal_id, body, "b" * 32)
+    assert store.get_terminal(terminal_id)["return_choice"] == "ready"
+
+
+def test_repeated_pairing_restores_the_session_of_the_lost_response(client, app):
+    admin_login(client)
+    terminal = app.extensions["store"].create_terminal()
+    body = client.get("/").get_data(as_text=True)
+    before = client.get_cookie("session").value
+    data = {
+        "csrf_token": csrf(body),
+        "idempotency_key": "c" * 32,
+        "pair_code": terminal["pair_code"],
+    }
+    client.post("/operator/pair-code", data=data)
+    # The browser drops the first response, and with it the new cookie.
+    client.set_cookie("session", before)
+    client.post("/operator/pair-code", data=data)
+    assert terminal["terminal_id"] in client.get("/").get_data(as_text=True)
+
+
+def test_undo_restores_the_previous_operation_with_its_list(client, app):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    start_return(client, terminal_id, body, "a" * 32)
+    store.add_batch_item(terminal_id, {"asset": {"id": 64}})
+    start_return(client, terminal_id, body, "b" * 32, "service", "0")
+    assert store.get_batch_items(terminal_id) == []
+
+    page = client.get("/").get_data(as_text=True)
+    assert 'action="/operator/undo"' in page and ">Undo<" in page
+    response = client.post(
+        "/operator/undo", data={"csrf_token": csrf(page)}, follow_redirects=True
+    )
+    assert "Operation change undone." in response.get_data(as_text=True)
+    restored = store.get_terminal(terminal_id)
+    assert (restored["return_choice"], restored["batch_mode"]) == ("ready", 1)
+    assert len(store.get_batch_items(terminal_id)) == 1
+
+
+def test_undo_never_discards_work_started_on_the_terminal(client, app):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    start_return(client, terminal_id, body, "a" * 32)
+    store.add_batch_item(terminal_id, {"asset": {"id": 64}})
+    client.get("/language/pl?next=/")
+    page = client.get("/").get_data(as_text=True)
+    assert "Teraz skanuj terminalem" in page
+    assert ">Cofnij<" not in page
+    # A page opened earlier may still offer it, so the server has to refuse too.
+    response = client.post(
+        "/operator/undo", data={"csrf_token": csrf(page)}, follow_redirects=True
+    )
+    assert "Nie można już cofnąć tej zmiany." in response.get_data(as_text=True)
+    assert store.get_terminal(terminal_id)["operation_mode"] == "checkin"
+    assert len(store.get_batch_items(terminal_id)) == 1
+
+
+def test_history_filters_are_localized(client):
+    admin_login(client)
+    for language, label in (("en", ">Filters<"), ("pl", ">Filtry<")):
+        client.get(f"/language/{language}?next=/operator/logs")
+        assert label in client.get("/operator/logs").get_data(as_text=True)
+
+
+def test_operator_pages_load_nothing_from_outside_the_installation(client, app):
+    pages = [client.get("/login").get_data(as_text=True)]
+    admin_login(client)
+    for path in ("/", "/operator/logs", "/admin/settings", "/operator/pairing-qr"):
+        pages.append(client.get(path).get_data(as_text=True))
+    loading = re.compile(r"<(?:link|script|img|iframe)\b[^>]*\b(?:href|src)=\"([^\"]+)")
+    for page in pages:
+        for address in loading.findall(page):
+            assert address.startswith("/") and not address.startswith("//"), address
+
+    static = Path(app.static_folder)
+    for sheet in (static / "operator.css", static / "fonts" / "fonts.css"):
+        for address in re.findall(r"url\(\"([^\"]+)", sheet.read_text("utf-8")):
+            if not address.startswith("data:"):
+                assert (sheet.parent / address).is_file(), address
+
+
+def test_panel_shows_what_the_terminal_is_set_to_do(client, app):
+    terminal_id, body = paired_operator(client, app)
+    assert "Choose operation" in body
+    app.extensions["store"].reconfigure_terminal_checkout(
+        terminal_id, 7, "Status Page", "status@example.org", "root", batch_mode=True
+    )
+    for language, heading, operation in (
+        ("en", "Now scan with the terminal", "Batch checkout"),
+        ("pl", "Teraz skanuj terminalem", "Masowe wydanie"),
+    ):
+        client.get(f"/language/{language}?next=/")
+        page = client.get("/").get_data(as_text=True)
+        assert heading in page and f"<dd>{operation}</dd>" in page
+        # The recipient is data, even when it looks like interface text.
+        assert "Status Page" in page
+        current = re.findall(r'aria-current="page" href="([^"]+)"', page)
+        assert current == ["/?mode=checkout&amp;batch=1"]
+
+
+def test_undo_time_runs_out(client, app, monkeypatch):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    start_return(client, terminal_id, body, "a" * 32)
+    assert client.get("/operator/active-terminal/status").json["undo_seconds"] > 0
+    created_at = store.get_terminal(terminal_id)["updated_at"]
+    monkeypatch.setattr("server.storage.time.time", lambda: created_at + 31)
+    assert client.get("/operator/active-terminal/status").json["undo_seconds"] == 0
+
+
+def test_operations_are_unavailable_until_a_terminal_is_paired(client, app):
+    admin_login(client)
+    for path in ("/", "/operator/logs"):
+        page = client.get(path).get_data(as_text=True)
+        assert page.count('aria-disabled="true"') == 4
+        assert "mode=checkout" not in page
+    paired_operator(client, app)
+    assert "mode=checkout" in client.get("/operator/logs").get_data(as_text=True)
+
+
+@pytest.fixture()
+def snipe_requests(tmp_path, monkeypatch):
+    """An app with a real client class whose calls are recorded, not sent."""
+    calls = []
+
+    class RecordingSnipe(SettingsSnipeStub):
+        def __init__(self, base_url, token, custom_field, **_options):
+            super().__init__()
+            self.connection = (base_url, token)
+
+        def test_connection(self):
+            calls.append(("connection", *self.connection))
+
+        def list_status_labels(self):
+            calls.append(("list", *self.connection))
+            return super().list_status_labels()
+
+        def get_status_label_exact(self, name):
+            calls.append(("status", name))
+            if name not in {"Deployed", "Ready to Deploy", "Wydane"}:
+                raise SnipeError(f"Brak statusu „{name}” w Snipe-IT.")
+            return {"id": 1, "name": name}
+
+    monkeypatch.setattr("server.app.SnipeClient", RecordingSnipe)
+    application = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "test-secret",
+            "ADMIN_USERNAME": "root",
+            "ADMIN_PASSWORD": "correct-horse-battery-staple",
+            "DATABASE_PATH": str(tmp_path / "bridge.db"),
+            "LOGO_PATH": str(tmp_path / "logo"),
+            "SNIPEIT_BASE_URL": "https://saved.example.org",
+            "SNIPEIT_API_TOKEN": "saved-token",
+            "SNIPEIT_STATUS_SERVICE": "Pending",
+            "APP_LANGUAGE": "en",
+            "DATABASE_BACKUP_INTERVAL_HOURS": 0,
+            "SESSION_COOKIE_SECURE": False,
+        }
+    )
+    web = application.test_client()
+    admin_login(web)
+    return application, web, calls
+
+
+def check_settings(web, action, **fields):
+    token = csrf(web.get("/admin/settings").get_data(as_text=True))
+    return web.post(
+        f"/admin/settings/{action}",
+        data={"csrf_token": token, **fields},
+        headers={"X-Requested-With": "fetch"},
+    )
+
+
+def test_connection_test_uses_the_values_in_the_form(snipe_requests):
+    application, web, calls = snipe_requests
+    masked = re.search(
+        r'name="snipeit_api_token" value="([^"]+)"',
+        web.get("/admin/settings").get_data(as_text=True),
+    ).group(1)
+    form = {
+        "snipeit_base_url": "https://new.example.org/",
+        "snipeit_api_token": "new-token",
+        "snipeit_status_checkout": "Wydane",
+        "snipeit_status_ready": "Ready to Deploy",
+        "snipeit_status_service": "Ready to Deploy",
+    }
+    calls.clear()
+    body = check_settings(web, "test-connection", **form).json
+    assert body["ok"] is True
+    assert "These settings are not saved yet." in body["message"]
+    assert ("connection", "https://new.example.org", "new-token") in calls
+    assert ("status", "Wydane") in calls and ("status", "Pending") not in calls
+
+    # The mask means the stored token. Nothing in the test is saved.
+    calls.clear()
+    form["snipeit_api_token"] = masked
+    form["snipeit_base_url"] = "https://saved.example.org/snipe"
+    check_settings(web, "test-connection", **form)
+    assert ("connection", "https://saved.example.org/snipe", "saved-token") in calls
+    assert application.config["SNIPEIT_BASE_URL"] == "https://saved.example.org"
+    assert application.config["SNIPEIT_STATUS_CHECKOUT"] == "Deployed"
+    assert "saved-token" not in check_settings(web, "test-connection", **form).text
+
+
+def test_connection_test_names_every_wrong_status_untranslated(snipe_requests):
+    _application, web, _calls = snipe_requests
+    form = {
+        "snipeit_base_url": "https://saved.example.org",
+        "snipeit_status_checkout": "Deployed",
+        "snipeit_status_ready": "Status",
+        "snipeit_status_service": "Pending",
+    }
+    for language, start in (("en", "Missing status"), ("pl", "Brak statusu")):
+        web.get(f"/language/{language}?next=/")
+        body = check_settings(web, "test-connection", **form).json
+        assert body["ok"] is False
+        assert f"{start} „Status”" in body["message"]
+        assert f"{start} „Pending”" in body["message"]
+
+
+def test_status_refresh_asks_the_server_in_the_form(snipe_requests):
+    _application, web, calls = snipe_requests
+    calls.clear()
+    body = check_settings(
+        web,
+        "refresh-statuses",
+        snipeit_base_url="https://new.example.org",
+        snipeit_api_token="new-token",
+    ).json
+    assert ("list", "https://new.example.org", "new-token") in calls
+    assert {"name": "Wydane", "type": "deployable"} in body["statuses"]
+
+
+def test_connection_test_is_for_administrators(client):
+    assert client.post("/admin/settings/test-connection").status_code in {302, 400}
+    assert client.post("/operator/test").status_code in {400, 404}
+
+
+def test_script_attributes_survive_translation(client):
+    admin_login(client)
+    for language, word in (("en", "unavailable"), ("pl", "niedostępny")):
+        client.get(f"/language/{language}?next=/admin/settings")
+        page = client.get("/admin/settings").get_data(as_text=True)
+        assert page.count(f'data-status-select data-gone="{word}"') == 3
+
+
+def test_terminal_styles_use_only_what_windows_ce_understands(client):
+    static = Path(__file__).parents[1] / "server" / "static"
+    styles = [(static / name).read_text("utf-8") for name in ("terminal.css", "terminal_safe.css")]
+    for path in ("/terminal", "/terminal/diagnostics"):
+        page = client.get(path, follow_redirects=True).get_data(as_text=True)
+        styles += re.findall(r"<style.*?</style>", page, re.S)
+        assert "fonts.css" not in page and "operator.css" not in page
+    modern = re.compile(
+        r"var\(|calc\(|rgba?\(|hsl|url\(|@media|@font-face|@supports|flex|grid|"
+        r"\b(?:rem|vw|vh)\b|box-shadow|border-radius|transform|transition|::|:has|:not",
+    )
+    for style in styles:
+        assert not modern.search(re.sub(r"/\*.*?\*/", "", style, flags=re.S))
+
+
+@pytest.mark.parametrize(
+    ("header", "text"), [("#202124", "#ffffff"), ("#F5F6F7", "#151515")]
+)
+def test_terminal_header_text_contrasts_with_the_configured_color(
+    client, app, header, text
+):
+    app.config["HEADER_COLOR"] = header
+    for safe_mode, selector in ((False, "header-table"), (True, "safe-header")):
+        app.config["TERMINAL_SAFE_MODE"] = safe_mode
+        page = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
+        rule = re.search(rf"\.{selector} {{[^}}]*}}", page).group(0)
+        assert f"color: {text}; background-color: {header};" in rule
+
+
+def test_terminal_list_starts_with_the_newest_asset_and_the_confirmation(app):
+    store = app.extensions["store"]
+    for safe_mode in (False, True):
+        app.config["TERMINAL_SAFE_MODE"] = safe_mode
+        for language, confirm in (("en", "CONFIRM LIST (2 ITEMS)"), ("pl", "ZATWIERDŹ LISTĘ (2 SZT.)")):
+            web = app.test_client()
+            terminal = store.create_terminal()
+            terminal_id = terminal["terminal_id"]
+            store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", language)
+            store.reconfigure_terminal_checkout(
+                terminal_id, 7, "Recipient", "r@example.org", "Operator", batch_mode=True
+            )
+            for number in (1, 2):
+                store.add_batch_item(
+                    terminal_id, {"asset": {"id": number, "asset_tag": f"TAG-{number}"}}
+                )
+            web.set_cookie(
+                "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+            )
+            page = web.get(f"/terminal?t={terminal_id}").get_data(as_text=True)
+            assert page.index(confirm) < page.index("TAG-2") < page.index("TAG-1")
+
+
+def test_terminal_result_headline_is_localized(app):
+    store = app.extensions["store"]
+    for language, headline in (("en", "Checked out"), ("pl", "Przypisano")):
+        web = app.test_client()
+        terminal = store.create_terminal()
+        terminal_id = terminal["terminal_id"]
+        store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", language)
+        store.reconfigure_terminal_checkout(terminal_id, 7, "Recipient", "", "Operator")
+        web.set_cookie(
+            "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+        )
+        query = {"t": terminal_id, "result": "success", "msg": "Przypisano Dell 5440."}
+        page = web.get("/terminal", query_string=query).get_data(as_text=True)
+        assert f"<b>{headline}</b><span>Dell 5440." in page
+
+
+def test_diagnostics_open_from_the_short_address(app):
+    store = app.extensions["store"]
+    # A browser without any session gets one instead of the pairing screen.
+    fresh = app.test_client()
+    page = fresh.get("/terminal/diagnostics", follow_redirects=True)
+    assert "TERMINAL DIAGNOSTICS" in page.get_data(as_text=True)
+
+    # A working terminal keeps its session, and the page links back to it.
+    web = app.test_client()
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "pl")
+    cookie = "stb_terminal_" + terminal_id.replace("-", "")
+    web.set_cookie(cookie, terminal["_access_token"])
+    response = web.get("/terminal/diagnostics")
+    assert response.headers["Location"] == f"/terminal/diagnostics?t={terminal_id}"
+    assert store.get_terminal(terminal_id)["is_paired"]
+
+    # Knowing an identifier is not enough.
+    stranger = app.test_client()
+    stranger.set_cookie(cookie, "wrong")
+    location = stranger.get("/terminal/diagnostics").headers["Location"]
+    assert terminal_id not in location
+
+
+def test_diagnostics_measure_the_real_confirmation_layout(app):
+    web = app.test_client()
+    page = web.get("/terminal/diagnostics", follow_redirects=True)
+    body = page.get_data(as_text=True)
+    assert "terminal.css" in body and "SAMPLE SCREEN" in body
+    # The sample must keep using the classes of the screen it stands for.
+    terminal = (Path(__file__).parents[1] / "server/templates/terminal.html").read_text("utf-8")
+    for name in ("who", "block", "asset-table", "two-buttons", "button half confirm", "scan-input scan-wide"):
+        assert f'class="{name}"' in body and f'class="{name}"' in terminal
+    web.post(page.request.full_path, data={"layout": "H28 W58", "avail": "320 x 320"})
+    event = app.extensions["store"].recent_logs(1)[0]
+    assert event["action"] == "diagnostic"
+    assert "layout=H28 W58" in event["message"]
+
+
+def test_terminal_header_says_whose_assets_are_processed(app):
+    store = app.extensions["store"]
+    for language, single, batch in (
+        ("en", "Checkout for:", "Batch checkout for:"),
+        ("pl", "Wydanie dla:", "Masowe wydanie dla:"),
+    ):
+        for batch_mode, title in ((False, single), (True, batch)):
+            web = app.test_client()
+            terminal = store.create_terminal()
+            terminal_id = terminal["terminal_id"]
+            store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", language)
+            store.reconfigure_terminal_checkout(
+                terminal_id, 7, "Alex Morgan", "", "Operator", batch_mode=batch_mode
+            )
+            web.set_cookie(
+                "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+            )
+            for safe_mode in (False, True):
+                app.config["TERMINAL_SAFE_MODE"] = safe_mode
+                page = web.get(f"/terminal?t={terminal_id}").get_data(as_text=True)
+                assert page.index(f"<b>{title}</b>") < page.index("<b>Alex Morgan</b>")
+
+
+def test_seamless_loading_is_optional_and_never_resends_a_form(client, app):
+    assert app.config["TERMINAL_SEAMLESS_LOADING"] is True
+    app.config["TERMINAL_SEAMLESS_LOADING"] = False
+    ordinary = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
+    assert "requestScreen" not in ordinary and "form.submit();" in ordinary
+    assert "window.location.replace(reloadUrl)" in ordinary
+
+    app.config["TERMINAL_SEAMLESS_LOADING"] = True
+    page = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
+    assert page.index("<!--screen-start-->") < page.index('id="pair-code"')
+    assert page.index('id="pair-code"') < page.index("<!--screen-end-->")
+    # Texts used by the script are replaced with the screen, in its language.
+    for name in ("terminal-loading", "terminal-no-answer"):
+        assert page.index("<!--screen-start-->") < page.index(f'id="{name}"')
+        assert page.index(f'id="{name}"') < page.index("<!--screen-end-->")
+    assert page.index("<!--screen-end-->") < page.index("<script")
+    # Every recovery path opens the page with GET instead of repeating the form.
+    assert "form.submit()" not in page
+    recovery = page[page.index("function openTerminalPage") :]
+    recovery = recovery[: recovery.index("function stopStatusPoll")]
+    assert "var address = '/terminal?t=" in recovery
+    assert "window.location.replace(address);" in recovery
+
+    script = page[page.index("<script") : page.index("</script>")]
+    # IE 6 has two connections: a form may not wait behind background requests.
+    assert "/terminal/touch" not in page
+    sending = script[script.index("function requestScreen") :]
+    assert sending.index("stopStatusPoll();") < sending.index("request.send(")
+    assert not re.search(r"=>|\b(?:let|const|class)\s|`|\.forEach|fetch\(|FormData", script)
+
+    app.config["TERMINAL_SAFE_MODE"] = True
+    safe = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
+    assert "<script" not in safe
+
+
+def test_terminal_follows_the_language_of_the_operator_panel(client, app):
+    store = app.extensions["store"]
+    admin_login(client)
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    body = client.get("/").get_data(as_text=True)
+    client.post(
+        "/operator/pair-code",
+        data={"csrf_token": csrf(body), "pair_code": terminal["pair_code"]},
+    )
+    start_return(client, terminal_id, body, "a" * 32)
+    before = store.get_terminal(terminal_id)
+    handheld = app.test_client()
+    handheld.set_cookie(
+        "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+    )
+
+    def screen():
+        page = handheld.get(f"/terminal?t={terminal_id}").get_data(as_text=True)
+        status = handheld.get(f"/terminal/status?t={terminal_id}").text
+        # A page that does not match its own status would reload forever.
+        assert f'terminalStatusSignature = "{status}"' in page
+        return page, status
+
+    english, english_status = screen()
+    assert "SCAN RETURNED ASSET" in english
+    client.get("/language/pl?next=/")
+    polish, polish_status = screen()
+    assert "ZESKANUJ ZWRACANY SPRZĘT" in polish
+    assert polish_status != english_status
+
+    # Saving the settings changes the language as well.
+    form = client.get("/admin/settings").get_data(as_text=True)
+    client.post(
+        "/admin/settings",
+        data={
+            "csrf_token": csrf(form),
+            "app_language": "en",
+            "snipeit_base_url": "https://snipe.example.org",
+            "primary_color": "#FFCD05",
+            "header_color": "#202124",
+        },
+    )
+    assert "SCAN RETURNED ASSET" in screen()[0]
+
+    # The language is not work on the terminal, so undo is still possible.
+    assert store.get_terminal(terminal_id)["updated_at"] == before["updated_at"]
+    assert client.get("/operator/active-terminal/status").json["undo_seconds"] > 0
+
+
+def test_language_does_not_reach_a_terminal_of_another_operator(client, app):
+    store = app.extensions["store"]
+    terminal_id, _body = paired_operator(client, app)
+    other = app.test_client()
+    admin_login(other)
+    other.get("/language/pl?next=/")
+    assert store.get_terminal(terminal_id)["language"] == "en"
+
+
+def test_status_request_can_carry_the_activity_signal(app):
+    store = app.extensions["store"]
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "en")
+    with store._connect() as connection:
+        connection.execute("UPDATE terminals SET last_activity_at = last_activity_at - 300")
+    web = app.test_client()
+    web.set_cookie("stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"])
+    idle = store.get_terminal(terminal_id)
+    plain = web.get(f"/terminal/status?t={terminal_id}").text
+    assert store.get_terminal(terminal_id)["last_activity_at"] == idle["last_activity_at"]
+    assert web.get(f"/terminal/status?t={terminal_id}&used=1").text == plain
+    assert store.get_terminal(terminal_id)["last_activity_at"] > idle["last_activity_at"]
+
+
+def test_failed_batch_items_stay_on_the_list_with_their_reason(snipe_requests):
+    application, _web, _calls = snipe_requests
+    store = application.extensions["store"]
+    snipe = application.extensions["snipe"]
+    broken = {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+
+    def resolve(scan_value):
+        asset_id = int(scan_value)
+        return Resolution("matched", [{"id": asset_id, "asset_tag": f"TAG-{asset_id}"}], {})
+
+    def block_reason(asset):
+        return "Status sprzętu nie pozwala na wydanie. " * 4 if asset["id"] in broken else None
+
+    snipe.resolve_asset = resolve
+    snipe.checkout_block_reason = block_reason
+    snipe.checkout_asset = lambda *_args: {}
+
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "en")
+    store.reconfigure_terminal_checkout(
+        terminal_id, 7, "Recipient", "", "Operator", batch_mode=True
+    )
+    for number in range(1, 13):
+        store.add_batch_item(
+            terminal_id,
+            {
+                "asset": {
+                    "id": number,
+                    "asset_tag": f"TAG-{number}",
+                    "_bridge_operation": "checkout",
+                    "_bridge_status_id": 1,
+                },
+                "scan_value": str(number),
+                "target_user_id": 7,
+            },
+        )
+    handheld = application.test_client()
+    handheld.set_cookie(
+        "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+    )
+    response = handheld.post(f"/terminal/confirm-batch?t={terminal_id}")
+    assert len(response.headers["Location"]) < 2000
+    page = handheld.get(response.headers["Location"]).get_data(as_text=True)
+    assert "Done: 1/12. The failed items are still on the list." in page
+    assert "TAG-1<" not in page and page.count("<em>The asset status does not allow") == 11
+
+    # The rest succeeds once the cause is gone, and the list is empty again.
+    broken.clear()
+    response = handheld.post(f"/terminal/confirm-batch?t={terminal_id}")
+    assert "result=success" in response.headers["Location"]
+    assert "count=11" in response.headers["Location"]
+    assert store.get_batch_items(terminal_id) == []
+
+
+def test_long_terminal_messages_fit_an_address(client, app):
+    store = app.extensions["store"]
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "pl")
+    store.reconfigure_terminal_return(terminal_id, "ready", "Operator")
+    client.set_cookie(
+        "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+    )
+
+    def fail(_value):
+        raise SnipeError("ąę" * 2000)
+
+    app.extensions["snipe"].resolve_asset = fail
+    response = client.post(f"/terminal/scan?t={terminal_id}", data={"code": "A"})
+    assert len(response.headers["Location"]) < 2000
+
+
+def test_operator_menu_changes_the_language_and_returns(client):
+    admin_login(client)
+    page = client.get("/operator/logs?per_page=50").get_data(as_text=True)
+    link = re.search(r'data-language href="([^"]+language/pl[^"]*)"', page).group(1)
+    response = client.get(link.replace("&amp;", "&"))
+    assert response.headers["Location"] == "/operator/logs?per_page=50"
+    polish = client.get(response.headers["Location"]).get_data(as_text=True)
+    assert "Historia operacji" in polish and 'aria-label="Język interfejsu"' in polish
+
+
+def test_repeated_terminal_form_runs_once_and_gets_the_same_answer(client, app):
+    store = app.extensions["store"]
+    snipe = app.extensions["snipe"]
+    checked_out = []
+    snipe.checkout_asset = lambda asset_id, *_args: checked_out.append(asset_id)
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "en")
+    store.reconfigure_terminal_checkout(terminal_id, 7, "Recipient", "", "Operator")
+    client.set_cookie(
+        "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+    )
+
+    def send(action, key, attempt, **fields):
+        return client.post(
+            f"/terminal/{action}?t={terminal_id}",
+            data={"idempotency_key": key, "attempt": str(attempt), **fields},
+        ).headers["Location"]
+
+    send("scan", "a" * 32, 1, code="A")
+    first = send("confirm", "b" * 32, 1)
+    assert "result=success" in first and checked_out == [64]
+    # Without the key this would answer that there is nothing to confirm.
+    assert send("confirm", "b" * 32, 2) == first
+    assert checked_out == [64]
+
+    # A copy that arrives first is carried out, whatever its number.
+    send("scan", "c" * 32, 3, code="A")
+    assert store.get_pending(terminal_id)
+    assert "result=success" in send("confirm", "d" * 32, 2)
+    assert checked_out == [64, 64]
+
+
+def test_container_does_not_keep_idle_connections():
+    dockerfile = (Path(__file__).parents[1] / "Dockerfile").read_text("utf-8")
+    assert '"--keep-alive", "0"' in dockerfile
+
+
+def test_former_operator_cannot_control_a_terminal_taken_over_by_another(client, app):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    client.get("/language/pl?next=/")
+
+    # The handheld ends the session and another operator pairs it.
+    store.clear_target(terminal_id)
+    code = store.get_terminal(terminal_id)["pair_code"]
+    store.pair_terminal_setup(code, "Other Operator", 99, "other@example.org", "en")
+    store.reconfigure_terminal_checkout(
+        terminal_id, 7, "Right Recipient", "", "Other Operator", 99, "other@example.org"
+    )
+    before = store.get_terminal(terminal_id)
+
+    start_return(client, terminal_id, body, "a" * 32)
+    client.get("/language/pl?next=/")
+    panel = client.get("/").get_data(as_text=True)
+    assert "Right Recipient" not in panel
+    assert store.get_terminal(terminal_id) == before
+
+
+@pytest.mark.parametrize("target", ["//evil.example", "/\\evil.example", "/\t/evil.example"])
+def test_language_redirect_stays_in_the_application(client, target):
+    response = client.get("/language/pl", query_string={"next": target})
+    assert response.headers["Location"] == "/login"
+
+
+def test_data_cannot_use_the_markers_of_the_translator():
+    page = '<option value="a">\ue000P1\ue001</option><option value="secret">b</option>'
+    assert localize_html(page, "en").count("secret") == 1
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://new.example.org",
+        "http://saved.example.org",
+        "https://saved.example.org:8443",
+        "https://saved.example.org@new.example.org",
+        "https://new.example.org\\@saved.example.org",
+        "https://saved.example.org.example.net",
+        "https://saved.example.org:port",
+    ],
+)
+def test_saved_token_is_never_sent_to_another_server(snipe_requests, address):
+    application, web, calls = snipe_requests
+    page = web.get("/admin/settings").get_data(as_text=True)
+    masked = re.search(r'name="snipeit_api_token" value="([^"]+)"', page).group(1)
+    calls.clear()
+    for token in (masked, ""):
+        for action in ("test-connection", "refresh-statuses"):
+            body = check_settings(
+                web, action, snipeit_base_url=address, snipeit_api_token=token
+            ).json
+            assert body["ok"] is False
+            assert "Enter the API token again" in body["message"]
+        form = {
+            "csrf_token": csrf(page),
+            "app_language": "en",
+            "snipeit_base_url": address,
+            "snipeit_api_token": token,
+            "primary_color": "#FFCD05",
+            "header_color": "#202124",
+        }
+        saved = web.post("/admin/settings", data=form).get_data(as_text=True)
+        assert "Enter the API token again" in saved and "saved-token" not in saved
+        assert application.config["SNIPEIT_BASE_URL"] == "https://saved.example.org"
+    assert not [call for call in calls if call[1] == address]
+
+    web.get("/language/pl?next=/")
+    body = check_settings(web, "test-connection", snipeit_base_url=address).json
+    assert "Wpisz ponownie token API" in body["message"]
+
+
+def test_new_server_is_saved_with_a_typed_token(snipe_requests):
+    application, web, _calls = snipe_requests
+    page = web.get("/admin/settings").get_data(as_text=True)
+    form = {
+        "csrf_token": csrf(page),
+        "app_language": "en",
+        "snipeit_base_url": "https://new.example.org",
+        "snipeit_api_token": "new-token",
+        "primary_color": "#FFCD05",
+        "header_color": "#202124",
+    }
+    assert web.post("/admin/settings", data=form).status_code == 302
+    assert application.config["SNIPEIT_BASE_URL"] == "https://new.example.org"
+    assert application.config["SNIPEIT_API_TOKEN"] == "new-token"

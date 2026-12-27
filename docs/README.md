@@ -14,7 +14,6 @@ This documentation is written for the generic open-source distribution. Replace 
 | Manage settings, status mappings, audit data, and backups | [Administration](administration.md) |
 | Diagnose deployment, pairing, scanning, and Snipe-IT errors | [Troubleshooting](troubleshooting.md) |
 | Set up a development environment and contribute | [Development](development.md) |
-| Publish the repository and container image | [GitHub publishing](publishing.md) |
 
 ## Supported workflow
 
@@ -34,10 +33,14 @@ The screenshots use a temporary database and demonstration values. They contain 
 |---|---|
 | ![Operator panel](images/operator.png) | ![Terminal pairing](images/terminal-pairing.png) |
 
-| Terminal confirmation | Activity history |
+| Recipient selection | Terminal confirmation |
 |---|---|
-| ![Terminal confirmation](images/terminal-confirmation.png) | ![Activity history](images/logs.png) |
+| ![Recipient selection](images/operator-checkout.png) | ![Terminal confirmation](images/terminal-confirmation.png) |
+
+| Operation history | Batch list with a failed item |
+|---|---|
+| ![Operation history](images/logs.png) | ![Batch list with a failed item](images/terminal-batch.png) |
 
 ## Release
 
-The package documents `1.0.0-rc14`. See the project [changelog](../CHANGELOG.md) for the complete release history.
+This documentation describes version `1.0.0`. See the project [changelog](../CHANGELOG.md) for the complete release history.

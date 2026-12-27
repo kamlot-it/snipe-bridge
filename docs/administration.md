@@ -2,6 +2,10 @@
 
 ## Settings ownership
 
+**Settings** has three tabs: **Branding**, **Snipe-IT**, and **Identity provider**. Changes apply after **Save settings**.
+
+![Application settings](images/settings.png)
+
 The administrator panel stores managed settings in the application database. They are applied by all Gunicorn workers. Environment values seed a fresh installation, while local administrator credentials and runtime safety controls remain environment-only.
 
 ## Snipe-IT API account
@@ -17,7 +21,7 @@ Avoid using a personal administrator token. Record token ownership and rotation 
 
 ## Status mappings
 
-Open **Settings**, enter a valid Snipe-IT URL/token, and choose **Refresh status list**. The application reports success, warning, or failure in a temporary popup.
+Open the **Snipe-IT** tab in **Settings**, enter a valid Snipe-IT URL/token, and choose **Refresh status list**. **Test connection** on the same tab checks the address, the token, and the three selected statuses. Both buttons use the values in the form, including unsaved ones, and save nothing. When the address points to another server (a different protocol, host, or port), enter the API token again: the saved token is never sent to a new address by the test, the refresh, or saving. The application reports success, warning, or failure in a temporary popup.
 
 Select:
 
@@ -33,11 +37,11 @@ These are Snipe-IT labels and are intentionally not translated. If a configured 
 
 ## Branding and language
 
-Administrators can set application name, organization, terminal title, primary/header colors, sign-in descriptions, and a logo. Accepted logo formats are PNG, JPEG, GIF, and WebP, up to 2 MB. The displayed logo is non-draggable and its context menu is suppressed in the UI, but any image delivered to a browser should still be considered publicly retrievable.
+Administrators can set application name, organization, terminal title, the primary color, the terminal header color, sign-in descriptions, and a logo. Accepted logo formats are PNG, JPEG, GIF, and WebP, up to 2 MB. The displayed logo is non-draggable and its context menu is suppressed in the UI, but any image delivered to a browser should still be considered publicly retrievable.
 
-English and Polish are supported. A signed-in user's selection controls their panel and is propagated to the paired terminal. Unpaired sign-in and terminal pages have their own language selectors.
+English and Polish are supported. A signed-in user's selection controls their panel and is propagated to the paired terminal, also when it changes later. The sign-in page and an unpaired terminal have their own language selectors.
 
-## Activity history
+## Operation history
 
 Regular operators see their own records. Administrators see all operators. The history supports:
 
@@ -46,9 +50,11 @@ Regular operators see their own records. Administrators see all operators. The h
 - configurable page size and paging;
 - CSV and XLSX exports localized to the viewing operator's language.
 
-Result colors are semantic: success is green, warning/duplicate is yellow, and error is red.
+In the history, success is green, a warning, duplicate, or unknown code is yellow, and an error is red. The terminal shows only a green or a red band.
 
-![Activity history](images/logs.png)
+**Undo** in the panel restores the previous mode of a terminal. It never reverses a checkout or a return that Snipe-IT has already accepted.
+
+![Operation history](images/logs.png)
 
 ## Database and backup
 
@@ -86,8 +92,8 @@ Use `/readyz` for Docker health checks. Keep the external check disabled if a te
 Monthly or after each update:
 
 1. Verify automatic backups and test a restore in a non-production environment.
-2. Review failed sign-ins, pairing errors, and Snipe-IT errors in Activity history.
-3. Test checkout, return, batch mode, and session termination.
+2. Review failed sign-ins, pairing errors, and Snipe-IT errors in **Operation history**.
+3. Test checkout, return, batch mode, and session termination on the handheld.
 4. Confirm status mappings still exist.
 5. Check the identity-provider client secret expiry.
 6. Apply image and Python dependency security updates.
