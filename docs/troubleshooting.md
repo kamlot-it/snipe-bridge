@@ -128,7 +128,7 @@ The terminal waits for scanner input to stop changing before it submits. Configu
 
 ## Terminal does not change mode
 
-Mode selection is sent from the operator panel and the terminal refreshes to a cache-busted document. Wait for the short loading state. If one manual refresh loads the correct mode, inspect reverse-proxy caching and disable caching for `/terminal` and terminal status routes.
+Mode selection is sent from the operator panel and the terminal refreshes to a cache-busted document. The operation must be started in the panel; selecting it in the menu is not enough. Safe mode does not check for changes by itself, so press **Refresh mode** there. Otherwise wait a few seconds. If one manual refresh loads the correct mode, inspect reverse-proxy caching and disable caching for `/terminal` and terminal status routes.
 
 Do not use an HTML accelerator, service worker, or proxy rule that caches terminal pages.
 
@@ -149,7 +149,7 @@ Disable asset images to confirm the cause. Images are rendered with their origin
 
 ## Horizontal scrolling or clipped terminal text
 
-The terminal UI targets 320 px. Confirm that the browser is not applying zoom and that the terminal is receiving the terminal stylesheet, not the operator view. Long category and error text should wrap without splitting the entire layout. Include a photo, exact displayed build, language, and route in a bug report.
+The terminal UI targets 320 px. Confirm that the browser is not applying zoom and that the terminal is receiving the terminal stylesheet, not the operator view. Long names and error text should wrap without splitting the entire layout. To measure the screen, see [Terminal layout does not fit the screen](#terminal-layout-does-not-fit-the-screen). Include a photo, exact displayed build, language, and route in a bug report.
 
 ## Duplicate batch item
 
@@ -158,17 +158,6 @@ A duplicate scan is a warning and must not add a second list item. If it does, r
 ## Database is locked
 
 Keep `SQLITE_WAL_ENABLED=true` and do not mount the database on a filesystem with unreliable SQLite locking. Increase `SQLITE_BUSY_TIMEOUT_SECONDS` modestly if storage is slow. Run a single application service sharing one local `/data` volume; SQLite is not intended for multiple independent hosts.
-
-## Information to include in a support request
-
-- Snipe Bridge version/build;
-- deployment method and Docker/Portainer version;
-- terminal model, OS, and browser;
-- operator and terminal language;
-- exact route and workflow mode;
-- sanitized error text and relevant log traceback;
-- whether a manual refresh changes the result;
-- reproduction steps using non-sensitive test asset IDs.
 
 ## Terminal layout does not fit the screen
 
@@ -181,4 +170,19 @@ With `TERMINAL_SEAMLESS_LOADING` the terminal repeats a form after 7 seconds wit
 - `the first copy never arrived`: the terminal browser or the network lost it;
 - `the first copy is running or done`: the server or Snipe-IT was slow, or the answer was lost.
 
-A repeated form is recognized and runs only once.
+A repeated form is recognized and runs only once. If the first message appears often, check the Wi-Fi signal and whether a reverse proxy keeps idle connections open (see [Installation](installation.md#old-terminals-behind-a-proxy)). `TERMINAL_SEAMLESS_LOADING=false` returns to ordinary page loads.
+
+## Some batch items stay on the list
+
+This is intended. Items that Snipe-IT or the status rules rejected stay on the terminal with the reason, and the rest are done. Solve the cause and confirm the list again, or remove the item. Every attempt is in the operation history.
+
+## Information to include in a support request
+
+- Snipe Bridge version/build;
+- deployment method and Docker/Portainer version;
+- terminal model, OS, and browser;
+- operator and terminal language;
+- exact route and workflow mode;
+- sanitized error text and relevant log traceback;
+- whether a manual refresh changes the result;
+- reproduction steps using non-sensitive test asset IDs.

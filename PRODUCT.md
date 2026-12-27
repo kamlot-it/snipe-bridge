@@ -45,7 +45,8 @@ Snipe-IT call.
 ## Capabilities and Constraints
 
 - Lookup by Asset Tag, serial number, one configurable field, or a Snipe-IT asset QR code.
-- Single and batch checkout and return, with undo after a mode change on the panel.
+- Single and batch checkout and return, with undo after a mode change on the panel. Failed batch items stay
+  on the terminal list with their reason.
 - Activity history with filters and CSV and XLSX export. Operators see their own records.
 - Binding engineering rules are in `.specify/memory/constitution.md`: legacy terminal
   compatibility, secrets on the server, traceable operations, equal Polish and English, and tests.

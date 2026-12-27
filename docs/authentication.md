@@ -98,5 +98,5 @@ Signing out of the operator panel ends the operator session and resets its paire
 - restrict accepted domains when appropriate;
 - configure a small administrator group;
 - retain and periodically test the local fallback account;
-- review sign-in events in Activity history;
+- review sign-in events in **Operation history**;
 - rotate the client secret according to provider policy.

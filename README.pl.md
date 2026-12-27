@@ -15,12 +15,13 @@ Snipe Bridge pozwala używać terminali z Windows CE / Windows Mobile do wydań 
 ## Najważniejsze możliwości
 
 - parowanie jednorazowym kodem QR albo sześciocyfrowym kodem ręcznym;
-- pojedyncze i masowe wydania oraz zwroty;
+- pojedyncze i masowe wydania oraz zwroty, z cofnięciem zmiany trybu i ponawianiem nieudanych pozycji z listy;
 - wyszukiwanie przez Asset Tag, numer seryjny, pole dodatkowe oraz QR z adresem `/hardware/<ID>`;
 - logowanie OpenID Connect i awaryjne konto lokalnego administratora;
 - historia operacji użytkownika, pełny widok administratora i eksport CSV/XLSX;
 - konfiguracja połączenia Snipe-IT, statusów, logo, kolorów i języka w panelu administratora;
-- interfejs polski i angielski;
+- interfejs polski i angielski, przełączany razem w panelu i na terminalu;
+- jasny i ciemny motyw panelu, który działa na komputerze i telefonie, także bez internetu;
 - kontener Docker, pliki Compose i przykład stosu Portainera;
 - trwała baza SQLite, rotacyjne kopie zapasowe i endpointy diagnostyczne.
 

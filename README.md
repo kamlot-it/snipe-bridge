@@ -40,13 +40,14 @@ Snipe Bridge lets modern operator browsers control asset checkout and return wor
 ## Features
 
 - single-use QR pairing with a six-digit manual fallback;
-- single and batch checkout and return;
+- single and batch checkout and return, with undo after a mode change and a retry list for failed batch items;
 - lookup by Asset Tag, serial number, configurable custom field, or any Snipe-IT `/hardware/<ID>` QR URL;
 - Google Workspace, Microsoft Entra ID, Keycloak, Authentik, Okta, and other OpenID Connect providers;
 - optional identity-domain restriction, administrator e-mails, and administrator groups;
 - per-user activity history, administrator-wide audit view, filters, paging, CSV, and XLSX;
 - administrator-managed Snipe-IT connection, status mappings, branding, language, and identity provider;
-- Polish and English operator and terminal interfaces;
+- Polish and English operator and terminal interfaces, switched together;
+- light and dark operator themes, usable on a computer and a phone, without internet access;
 - SQLite persistence with WAL, maintenance, retention, and rotating backups;
 - rate limiting, CSRF protection, operation locks, secure cookies, health, and readiness endpoints;
 - Docker Compose, Portainer, and GitHub Actions support.
@@ -96,8 +97,8 @@ For a production deployment, put the operator panel behind HTTPS, set `SESSION_C
 
 - server: Python 3.12 and Linux containers;
 - Snipe-IT: REST API with hardware, users, status-label, checkout, and check-in permissions;
-- operator: a current desktop browser;
-- terminal: narrow legacy browsers, with a safe mode for particularly unstable engines;
+- operator: a current browser on a computer or phone;
+- terminal: narrow legacy browsers, with a safe mode for particularly unstable engines; the layout is measured on a Motorola MC319Z with IE Mobile 6;
 - deployment: Docker Compose, Portainer, Synology Container Manager, or another Docker-compatible platform.
 
 ## Documentation

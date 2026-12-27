@@ -84,7 +84,7 @@ The supplied GitHub archive has `Dockerfile` at its root.
 5. Build the image.
 6. Open **Stacks → Add stack → Web editor**.
 7. Paste `portainer-stack.yml`.
-8. Add the required environment variables in Portainer's environment-variable section.
+8. Add the required environment variables in Portainer's environment-variable section. A variable that `portainer-stack.yml` does not list also needs a line in its `environment` section.
 9. Deploy the stack.
 
 If Portainer reports `Cannot locate specified Dockerfile: Dockerfile`, the archive was created with an extra parent directory. Upload the release source archive supplied with this project, or create an archive whose root contains `Dockerfile`, `requirements.txt`, and `server/`.
@@ -122,6 +122,10 @@ OIDC_REDIRECT_URI=https://bridge.example.org/auth/oidc/callback
 
 The redirect URI registered with the identity provider must match exactly, including scheme, hostname, path, and port.
 
+### Old terminals behind a proxy
+
+IE Mobile 6 can lose a form when a server closes an idle connection at the same moment. The supplied image therefore keeps no idle connections. If the terminal connects through a reverse proxy, the proxy decides instead: turn off client keep-alive for `/terminal` there (for example `keepalive_timeout 0;` in an nginx `location`), or let the terminal connect directly to the container on the trusted network. If you start Gunicorn with your own command, keep `--keep-alive 0`.
+
 ## First-run checklist
 
 1. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
@@ -131,7 +135,7 @@ The redirect URI registered with the identity provider must match exactly, inclu
 5. Configure the optional additional asset field.
 6. Configure OpenID Connect and test with a non-admin operator.
 7. Open `/terminal`, pair it, and test one checkout and one return.
-8. Confirm the action in **Activity history**.
+8. Confirm the action in **Operation history**.
 9. Back up `/data`.
 
 ## Updating

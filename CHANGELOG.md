@@ -29,6 +29,7 @@
 - add Alt+1 to Alt+4 for the four operations, a swipeable filter sheet on phones, larger tap areas, and page transitions;
 - serve the panel fonts from the application instead of Google Fonts, so the panel works without internet access;
 - keep button text readable with any configured primary color;
+- correct the documentation: operation names, result colors on the terminal, a broken link, and advice for terminals behind a reverse proxy;
 - stop the Polish interface from translating stored values in the settings form (for example `Identity Provider`), recipient names, and search queries.
 
 ## 1.0.0-rc14
