@@ -1207,3 +1207,32 @@ def test_script_attributes_survive_translation(client):
         client.get(f"/language/{language}?next=/admin/settings")
         page = client.get("/admin/settings").get_data(as_text=True)
         assert page.count(f'data-status-select data-gone="{word}"') == 3
+
+
+def test_terminal_styles_use_only_what_windows_ce_understands(client):
+    static = Path(__file__).parents[1] / "server" / "static"
+    styles = [(static / name).read_text("utf-8") for name in ("terminal.css", "terminal_safe.css")]
+    for path in ("/terminal", "/terminal/diagnostics"):
+        page = client.get(path, follow_redirects=True).get_data(as_text=True)
+        styles += re.findall(r"<style.*?</style>", page, re.S)
+        assert "fonts.css" not in page and "operator.css" not in page
+    modern = re.compile(
+        r"var\(|calc\(|rgba?\(|hsl|url\(|@media|@font-face|@supports|flex|grid|"
+        r"\b(?:rem|vw|vh)\b|box-shadow|border-radius|transform|transition|::|:has|:not",
+    )
+    for style in styles:
+        assert not modern.search(re.sub(r"/\*.*?\*/", "", style, flags=re.S))
+
+
+@pytest.mark.parametrize(
+    ("header", "text"), [("#202124", "#ffffff"), ("#F5F6F7", "#151515")]
+)
+def test_terminal_header_text_contrasts_with_the_configured_color(
+    client, app, header, text
+):
+    app.config["HEADER_COLOR"] = header
+    for safe_mode, selector in ((False, "header-table"), (True, "safe-header")):
+        app.config["TERMINAL_SAFE_MODE"] = safe_mode
+        page = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
+        rule = re.search(rf"\.{selector} {{[^}}]*}}", page).group(0)
+        assert f"color: {text}; background-color: {header};" in rule

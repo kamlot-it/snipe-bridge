@@ -7,22 +7,22 @@
   <meta name="viewport" content="width=320, initial-scale=1.0">
   <title>Diagnostyka terminala</title>
   <style type="text/css">
-    html, body { width: 320px; max-width: 320px; margin: 0; padding: 0; overflow-x: hidden; background: #fff; color: #171717; font-family: Arial, Helvetica, sans-serif; }
-    .head { width: 310px; padding: 8px 5px; border-bottom: 3px solid #FFCD05; background: #292929; color: #FFCD05; font-size: 14px; text-align: center; }
-    .panel { width: 286px; margin: 7px 8px; border: 1px solid #555; padding: 7px; overflow: hidden; }
-    h1 { margin: 0 0 6px; color: #a43a32; font-size: 18px; }
+    html, body { width: 320px; max-width: 320px; margin: 0; padding: 0; overflow-x: hidden; background: #f5f6f7; color: #151515; font-family: Arial, Helvetica, sans-serif; }
+    .head { width: 310px; padding: 8px 5px; border-bottom: 3px solid #202124; background: #202124; color: #fff; font-size: 14px; text-align: center; }
+    .panel { width: 286px; margin: 7px 8px; border: 1px solid #d5d9de; padding: 7px; overflow: hidden; background: #fff; }
+    h1 { margin: 0 0 6px; color: #151515; font-size: 18px; }
     p { margin: 4px 0; font-size: 11px; line-height: 14px; }
     table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
-    td { padding: 4px 2px; border-bottom: 1px solid #ccc; overflow: hidden; word-wrap: break-word; }
-    td:first-child { width: 40%; color: #555; }
-    .ruler { height: 15px; margin: 4px 0; border-left: 2px solid #FFCD05; border-right: 2px solid #FFCD05; background: #f2d2bd; color: #111; font-size: 9px; line-height: 15px; text-align: center; }
+    td { padding: 4px 2px; border-bottom: 1px solid #e1e4e8; overflow: hidden; word-wrap: break-word; }
+    td:first-child { width: 40%; color: #5d636b; }
+    .ruler { height: 15px; margin: 4px 0; border-left: 2px solid #FFCD05; border-right: 2px solid #FFCD05; background: #eceef1; color: #151515; font-size: 9px; line-height: 15px; text-align: center; }
     .r286 { width: 256px; }
     .r304 { width: 272px; }
     .r320 { width: 282px; border-right-color: #b42318; }
-    .button { display: block; width: 278px; height: 38px; margin: 7px auto 0; border: 2px solid #FFCD05; padding: 0; background: #FFCD05; color: #111; font-size: 13px; font-weight: bold; text-align: center; }
-    .back { display: block; width: 282px; margin: 6px auto; padding: 8px 0; border: 1px solid #555; color: #111; font-size: 11px; font-weight: bold; text-align: center; text-decoration: none; }
-    .ok { margin: 5px 0; padding: 5px; background: #d7f0df; color: #125b36; font-size: 11px; text-align: center; }
-    .foot { width: 312px; padding: 4px; color: #666; font-size: 9px; text-align: center; }
+    .button { display: block; width: 278px; height: 38px; margin: 7px auto 0; border: 2px solid #FFCD05; padding: 0; background: #FFCD05; color: #151515; font-size: 13px; font-weight: bold; text-align: center; }
+    .back { display: block; width: 282px; margin: 6px auto; padding: 8px 0; border: 1px solid #868d96; background: #fff; color: #151515; font-size: 11px; font-weight: bold; text-align: center; text-decoration: none; }
+    .ok { margin: 5px 0; padding: 5px; background: #e2f1e9; color: #0f5638; font-size: 11px; text-align: center; }
+    .foot { width: 312px; padding: 4px; color: #5d636b; font-size: 9px; text-align: center; }
   </style>
 </head>
 <body onload="collectDiagnostics()">

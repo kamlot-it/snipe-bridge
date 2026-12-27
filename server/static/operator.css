@@ -296,12 +296,12 @@ td:nth-child(3) { white-space: nowrap; }
 @media (pointer: coarse) { .menu-link kbd { display: none; } }
 
 /* Guard shown when a handheld opens the operator panel. Keep fixed at 320 px. */
-.operator-screen-guard { display:none; position:absolute; z-index:10000; top:0; left:0; width:320px; min-width:320px; max-width:320px; height:320px; min-height:320px; margin:0; padding:0; overflow:hidden; background:#f4f2ee; text-align:center; }
-.operator-screen-guard-box { width:286px; min-width:286px; max-width:286px; margin:34px 7px 0; border:2px solid #FFCD05; border-color:var(--brand-primary); border-radius:8px; padding:8px; overflow:hidden; background:#fff; }
-.operator-screen-guard-box b { display:block; color:#FFCD05; color:var(--brand-primary); font-size:17px; line-height:22px; }
-.operator-screen-guard-box p { max-width:100%; margin:8px 0 12px; overflow:hidden; font-size:12px; line-height:16px; }
-.operator-screen-guard-box a { display:block; max-width:100%; border:2px solid #FFCD05; border-color:var(--brand-primary); border-radius:6px; padding:8px 4px; overflow:hidden; color:#151515; background:#FFCD05; background:var(--brand-primary); font-size:11px; font-weight:700; line-height:15px; text-decoration:none; }
-body.operator-guard-active { width:320px; min-width:320px; max-width:320px; height:320px; min-height:320px; max-height:320px; margin:0; padding:0; overflow:hidden; background:#f4f2ee; font-family:Arial,Helvetica,sans-serif; }
+.operator-screen-guard { display:none; position:absolute; z-index:10000; top:0; left:0; width:320px; min-width:320px; max-width:320px; height:320px; min-height:320px; margin:0; padding:0; overflow:hidden; background:#f5f6f7; text-align:center; }
+.operator-screen-guard-box { width:286px; min-width:286px; max-width:286px; margin:34px 7px 0; border:1px solid #d5d9de; border-radius:8px; padding:9px; overflow:hidden; background:#fff; }
+.operator-screen-guard-box b { display:block; color:#151515; font-size:17px; line-height:22px; }
+.operator-screen-guard-box p { max-width:100%; color:#4f555c; margin:8px 0 12px; overflow:hidden; font-size:12px; line-height:16px; }
+.operator-screen-guard-box a { display:block; max-width:100%; border:2px solid #FFCD05; border-color:var(--brand-primary); border-radius:6px; padding:8px 4px; overflow:hidden; color:#151515; color:var(--on-primary); background:#FFCD05; background:var(--brand-primary); font-size:11px; font-weight:700; line-height:15px; text-decoration:none; }
+body.operator-guard-active { width:320px; min-width:320px; max-width:320px; height:320px; min-height:320px; max-height:320px; margin:0; padding:0; overflow:hidden; background:#f5f6f7; font-family:Arial,Helvetica,sans-serif; }
 body.operator-guard-active .operator-screen-guard { display:block; }
 body.operator-guard-active .topbar, body.operator-guard-active .shell { display:none !important; }
 

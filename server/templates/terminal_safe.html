@@ -7,15 +7,17 @@
   <meta name="viewport" content="width=320, initial-scale=1.0">
   <title>{{ app_name }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal_safe.css', v='77') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal_safe.css', v='78') }}">
+  {#- Text on configured colours must stay readable on the terminal as well. -#}
+  {%- macro text_on(color) -%}
+    {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
+    {{ '#151515' if luma > 140 else '#ffffff' }}
+  {%- endmacro %}
   <style type="text/css">
-    .safe-header { border-bottom-color: {{ primary_color }}; color: {{ primary_color }}; background-color: {{ header_color }}; }
-    .safe-orange { border-color: {{ primary_color }}; background-color: {{ primary_color }}; }
-    .safe-input, .safe-target { border-color: {{ primary_color }}; }
-    .safe-label, .safe-batch-heading { color: {{ primary_color }}; }
-    .safe-batch-heading { border-bottom-color: {{ primary_color }}; }
+    .safe-header { border-bottom-color: {{ header_color }}; color: {{ text_on(header_color) }}; background-color: {{ header_color }}; }
+    .safe-orange { border-color: {{ primary_color }}; color: {{ text_on(primary_color) }}; background-color: {{ primary_color }}; }
     .safe-green { background-color: {{ accent_color }}; }
-    .safe-language-switch a.active { border-color: {{ primary_color }}; background-color: {{ primary_color }}; }
+    .safe-language-switch a.active { border-color: {{ primary_color }}; color: {{ text_on(primary_color) }}; background-color: {{ primary_color }}; }
   </style>
 </head>
 <body>
