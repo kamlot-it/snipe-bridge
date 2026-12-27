@@ -11,6 +11,7 @@ import re
 import secrets
 import sqlite3
 import time
+import uuid
 from datetime import datetime
 from functools import wraps
 from io import BytesIO, StringIO
@@ -589,6 +590,22 @@ def create_app(
         if not store.verify_terminal_access(terminal_id, access_token):
             return None
         return terminal_id
+
+    def known_terminal_id() -> str | None:
+        """Latest terminal session of this browser, for an address without one."""
+        known = []
+        for name, access_token in request.cookies.items():
+            match = re.fullmatch(r"stb_terminal_([0-9a-f]{32})", name)
+            if not match:
+                continue
+            terminal_id = str(uuid.UUID(match.group(1)))
+            if store.verify_terminal_access(terminal_id, access_token):
+                record = store.get_terminal(terminal_id)
+                if record:
+                    known.append(
+                        (record["is_paired"], record["updated_at"], terminal_id)
+                    )
+        return max(known)[2] if known else None
 
     def set_terminal_cookie(response: Any, terminal_id: str, token: str) -> Any:
         response.set_cookie(
@@ -2355,7 +2372,17 @@ def create_app(
         terminal_id = get_terminal_id()
         terminal_record = store.get_terminal(terminal_id) if terminal_id else None
         if not terminal_record:
-            return redirect(url_for("terminal"))
+            # The short address is all that can reasonably be typed on a handheld.
+            terminal_id = known_terminal_id()
+            if terminal_id:
+                return redirect(url_for("terminal_diagnostics", t=terminal_id))
+            terminal_record = store.create_terminal()
+            terminal_id = terminal_record["terminal_id"]
+            return set_terminal_cookie(
+                redirect(url_for("terminal_diagnostics", t=terminal_id)),
+                terminal_id,
+                terminal_record.pop("_access_token"),
+            )
         saved = False
         if request.method == "POST":
             diagnostic_values = {

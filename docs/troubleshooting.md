@@ -169,3 +169,7 @@ Keep `SQLITE_WAL_ENABLED=true` and do not mount the database on a filesystem wit
 - sanitized error text and relevant log traceback;
 - whether a manual refresh changes the result;
 - reproduction steps using non-sensitive test asset IDs.
+
+## Terminal layout does not fit the screen
+
+Open `/terminal/diagnostics` on the handheld, or tap the version line at the bottom of the pairing screen. The page shows the screen and viewport size reported by the browser. **Save result** also records them in the activity history, so they can be read on a computer.

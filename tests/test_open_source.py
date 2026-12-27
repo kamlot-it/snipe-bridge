@@ -1275,3 +1275,28 @@ def test_terminal_result_headline_is_localized(app):
         query = {"t": terminal_id, "result": "success", "msg": "Przypisano Dell 5440."}
         page = web.get("/terminal", query_string=query).get_data(as_text=True)
         assert f"<b>{headline}</b><span>Dell 5440." in page
+
+
+def test_diagnostics_open_from_the_short_address(app):
+    store = app.extensions["store"]
+    # A browser without any session gets one instead of the pairing screen.
+    fresh = app.test_client()
+    page = fresh.get("/terminal/diagnostics", follow_redirects=True)
+    assert "TERMINAL DIAGNOSTICS" in page.get_data(as_text=True)
+
+    # A working terminal keeps its session, and the page links back to it.
+    web = app.test_client()
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "pl")
+    cookie = "stb_terminal_" + terminal_id.replace("-", "")
+    web.set_cookie(cookie, terminal["_access_token"])
+    response = web.get("/terminal/diagnostics")
+    assert response.headers["Location"] == f"/terminal/diagnostics?t={terminal_id}"
+    assert store.get_terminal(terminal_id)["is_paired"]
+
+    # Knowing an identifier is not enough.
+    stranger = app.test_client()
+    stranger.set_cookie(cookie, "wrong")
+    location = stranger.get("/terminal/diagnostics").headers["Location"]
+    assert terminal_id not in location

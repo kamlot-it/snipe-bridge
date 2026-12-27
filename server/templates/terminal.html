@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=320, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>{{ app_name }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='89') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='90') }}">
   {#- Text on configured colours must stay readable on the terminal as well. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
@@ -212,7 +212,7 @@
     </form>
   {% endif %}
 
-  <div class="footer">v{{ bridge_version }} · Terminal {{ terminal_id[:8] }}</div>
+  <div class="footer">{% if not terminal.is_paired %}<a href="{{ url_for('terminal_diagnostics') }}?t={{ terminal_id }}">v{{ bridge_version }} · Terminal {{ terminal_id[:8] }}</a>{% else %}v{{ bridge_version }} · Terminal {{ terminal_id[:8] }}{% endif %}</div>
   <script type="text/javascript">
     var terminalActionLocked = false;
     var scanSubmitTimer = null;
