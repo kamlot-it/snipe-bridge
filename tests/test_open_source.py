@@ -1352,12 +1352,93 @@ def test_seamless_loading_is_optional_and_never_resends_a_form(client, app):
     assert page.index("<!--screen-end-->") < page.index("<script")
     # Every recovery path opens the page with GET instead of repeating the form.
     assert "form.submit()" not in page
-    recovery = page[page.index("function openTerminalPage") :].split("}", 1)[0]
-    assert "window.location.replace('/terminal?t=" in recovery
+    recovery = page[page.index("function openTerminalPage") :]
+    recovery = recovery[: recovery.index("function stopStatusPoll")]
+    assert "var address = '/terminal?t=" in recovery
+    assert "window.location.replace(address);" in recovery
 
     script = page[page.index("<script") : page.index("</script>")]
+    # IE 6 has two connections: a form may not wait behind background requests.
+    assert "/terminal/touch" not in page
+    sending = script[script.index("function requestScreen") :]
+    assert sending.index("stopStatusPoll();") < sending.index("request.send(data)")
     assert not re.search(r"=>|\b(?:let|const|class)\s|`|\.forEach|fetch\(|FormData", script)
 
     app.config["TERMINAL_SAFE_MODE"] = True
     safe = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
     assert "<script" not in safe
+
+
+def test_terminal_follows_the_language_of_the_operator_panel(client, app):
+    store = app.extensions["store"]
+    admin_login(client)
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    body = client.get("/").get_data(as_text=True)
+    client.post(
+        "/operator/pair-code",
+        data={"csrf_token": csrf(body), "pair_code": terminal["pair_code"]},
+    )
+    start_return(client, terminal_id, body, "a" * 32)
+    before = store.get_terminal(terminal_id)
+    handheld = app.test_client()
+    handheld.set_cookie(
+        "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+    )
+
+    def screen():
+        page = handheld.get(f"/terminal?t={terminal_id}").get_data(as_text=True)
+        status = handheld.get(f"/terminal/status?t={terminal_id}").text
+        # A page that does not match its own status would reload forever.
+        assert f'terminalStatusSignature = "{status}"' in page
+        return page, status
+
+    english, english_status = screen()
+    assert "SCAN RETURNED ASSET" in english
+    client.get("/language/pl?next=/")
+    polish, polish_status = screen()
+    assert "ZESKANUJ ZWRACANY SPRZĘT" in polish
+    assert polish_status != english_status
+
+    # Saving the settings changes the language as well.
+    form = client.get("/admin/settings").get_data(as_text=True)
+    client.post(
+        "/admin/settings",
+        data={
+            "csrf_token": csrf(form),
+            "app_language": "en",
+            "snipeit_base_url": "https://snipe.example.org",
+            "primary_color": "#FFCD05",
+            "header_color": "#202124",
+        },
+    )
+    assert "SCAN RETURNED ASSET" in screen()[0]
+
+    # The language is not work on the terminal, so undo is still possible.
+    assert store.get_terminal(terminal_id)["updated_at"] == before["updated_at"]
+    assert client.get("/operator/active-terminal/status").json["undo_seconds"] > 0
+
+
+def test_language_does_not_reach_a_terminal_of_another_operator(client, app):
+    store = app.extensions["store"]
+    terminal_id, _body = paired_operator(client, app)
+    other = app.test_client()
+    admin_login(other)
+    other.get("/language/pl?next=/")
+    assert store.get_terminal(terminal_id)["language"] == "en"
+
+
+def test_status_request_can_carry_the_activity_signal(app):
+    store = app.extensions["store"]
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "en")
+    with store._connect() as connection:
+        connection.execute("UPDATE terminals SET last_activity_at = last_activity_at - 300")
+    web = app.test_client()
+    web.set_cookie("stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"])
+    idle = store.get_terminal(terminal_id)
+    plain = web.get(f"/terminal/status?t={terminal_id}").text
+    assert store.get_terminal(terminal_id)["last_activity_at"] == idle["last_activity_at"]
+    assert web.get(f"/terminal/status?t={terminal_id}&used=1").text == plain
+    assert store.get_terminal(terminal_id)["last_activity_at"] > idle["last_activity_at"]

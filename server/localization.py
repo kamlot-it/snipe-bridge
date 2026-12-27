@@ -279,6 +279,7 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("Odbiorca", "Recipient"),
     ("LISTA", "LIST"),
     ("Wczytywanie", "Loading"),
+    ("Brak odpowiedzi serwera. Sprawdź stan i spróbuj ponownie.", "The server did not answer. Check the state and try again."),
     ("Diagnostyka terminala", "Terminal diagnostics"),
     ("DIAGNOSTYKA TERMINALA", "TERMINAL DIAGNOSTICS"),
     ("Rozmiar i profil", "Size and profile"),

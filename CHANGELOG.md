@@ -9,6 +9,7 @@
 - put the list confirmation directly under the scan field, the newest asset first, and a short remove button in each row;
 - open the terminal diagnostics from the short address `/terminal/diagnostics` and from the version line of an unpaired terminal, with a self-measuring sample of the confirmation screen and a ruler;
 - add `TERMINAL_SEAMLESS_LOADING`, off by default, which updates the terminal without opening a new page and without the browser bar;
+- change the language of a paired terminal together with the language of the operator panel;
 - scanning, hardware keys, and forms on the terminal work as before (layout measured on an MC319Z with IE Mobile 6; actions checked in a 320 px browser window);
 - select a recipient first and confirm with a button that repeats the name, such as `Check out to: Alex Morgan`;
 - keep showing what the terminal is set to do after an operation starts;

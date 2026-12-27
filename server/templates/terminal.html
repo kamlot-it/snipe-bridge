@@ -217,13 +217,15 @@
     var lastActivitySignal = 0;
     var terminalPollTimer = null;
     var terminalPollInFlight = false;
+    var terminalPollRequest = null;
+    var terminalWasUsed = false;
     var batchHoldTimer = null;
     var batchHoldRow = null;
     var batchHoldFill = null;
     var batchHoldProgress = 0;
     var batchHoldStartX = 0;
     var batchHoldStartY = 0;
-    var terminalStatusSignature = "{% if terminal.is_paired %}paired:{{ terminal.operation_mode }}:{{ 1 if terminal.batch_mode else 0 }}:{{ terminal.target_user_id or 0 }}:{{ terminal.return_choice or '-' }}:{{ terminal.updated_at }}{% else %}waiting:{{ terminal.pair_code }}{% endif %}";
+    var terminalStatusSignature = "{% if terminal.is_paired %}paired:{{ terminal.operation_mode }}:{{ 1 if terminal.batch_mode else 0 }}:{{ terminal.target_user_id or 0 }}:{{ terminal.return_choice or '-' }}:{{ terminal.updated_at }}:{{ terminal.language or '-' }}{% else %}waiting:{{ terminal.pair_code }}{% endif %}";
 
     function getPrimaryItem() {
       var item = document.getElementById('primary');
@@ -426,8 +428,26 @@
     var screenLoadingTimer = null;
     var screenUpdates = 0;
 
-    function openTerminalPage() {
-      window.location.replace('{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime());
+    function openTerminalPage(problem) {
+      var address = '{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime();
+      if (problem) {
+        address += '&result=error&msg=' + encodeURIComponent('Brak odpowiedzi serwera. Sprawdź stan i spróbuj ponownie.');
+      }
+      window.location.replace(address);
+    }
+
+    /*
+     * IE 6 keeps only two connections to a server. A page load used to end the
+     * background ones. Now a form has to do it, or it could wait behind them.
+     */
+    function stopStatusPoll() {
+      var request = terminalPollRequest;
+      if (terminalPollTimer !== null) { window.clearTimeout(terminalPollTimer); terminalPollTimer = null; }
+      terminalPollRequest = null;
+      terminalPollInFlight = false;
+      if (request) {
+        try { request.abort(); } catch (ignore) {}
+      }
     }
 
     function formData(form) {
@@ -454,14 +474,18 @@
     function requestScreen(method, address, data) {
       var request = makeStatusRequest();
       if (!request) {
-        openTerminalPage();
+        openTerminalPage(true);
         return;
       }
       terminalActionLocked = true;
+      stopStatusPoll();
       showScreenLoading(true);
       screenRequest = request;
       screenTimer = window.setTimeout(function() {
-        if (screenRequest === request) { screenRequest = null; openTerminalPage(); }
+        if (screenRequest !== request) { return; }
+        screenRequest = null;
+        try { request.abort(); } catch (ignore) {}
+        openTerminalPage(true);
       }, 45000);
       request.onreadystatechange = function() {
         if (request.readyState != 4 || screenRequest !== request) { return; }
@@ -473,7 +497,11 @@
           var text = '';
           try { status = request.status; text = request.responseText || ''; } catch (ignore) {}
           showScreenLoading(false);
-          if (status != 200 || !replaceScreen(text)) { openTerminalPage(); }
+          if (status != 200) {
+            openTerminalPage(true);
+          } else if (!replaceScreen(text)) {
+            openTerminalPage(false);
+          }
           request = null;
         }, 0);
       };
@@ -483,7 +511,7 @@
         request.send(data);
       } catch (error) {
         screenRequest = null;
-        openTerminalPage();
+        openTerminalPage(true);
       }
     }
 
@@ -553,8 +581,10 @@
       var statusRequest = makeStatusRequest();
       if (!statusRequest) { return; }
       terminalPollInFlight = true;
+      terminalPollRequest = statusRequest;
       statusRequest.onreadystatechange = function() {
-        if (statusRequest.readyState != 4) { return; }
+        if (statusRequest.readyState != 4 || terminalPollRequest !== statusRequest) { return; }
+        terminalPollRequest = null;
         terminalPollInFlight = false;
         if (statusRequest.status == 200) {
           var answer = statusRequest.responseText || '';
@@ -574,7 +604,8 @@
         }
         scheduleTerminalPoll(2500);
       };
-      statusRequest.open('GET', '{{ url_for('terminal_status') }}?t={{ terminal_id }}&_=' + new Date().getTime(), true);
+      statusRequest.open('GET', '{{ url_for('terminal_status') }}?t={{ terminal_id }}&_=' + new Date().getTime() + (terminalWasUsed ? '&used=1' : ''), true);
+      terminalWasUsed = false;
       statusRequest.send(null);
     }
 
@@ -583,10 +614,15 @@
       var now = new Date().getTime();
       if (now - lastActivitySignal < 60000) { return; }
       lastActivitySignal = now;
+      {% if seamless_loading %}
+      /* The next status request carries the signal, to save a connection. */
+      terminalWasUsed = true;
+      {% else %}
       var activityRequest = makeStatusRequest();
       if (!activityRequest) { return; }
       activityRequest.open('POST', '{{ url_for('terminal_touch') }}?t={{ terminal_id }}', true);
       activityRequest.send(null);
+      {% endif %}
       {% endif %}
     }
 

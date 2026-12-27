@@ -986,6 +986,21 @@ class Store:
                 (pair_code, now + self.pair_ttl_seconds, now, terminal_id),
             )
 
+    def set_terminal_language(self, terminal_id: str, language: str) -> None:
+        """Follow the operator's language.
+
+        updated_at stays as it is, because it means that the work on the terminal
+        changed: undo and the terminal's own screen state depend on it.
+        """
+        if language not in {"pl", "en"}:
+            return
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE terminals SET language = ? "
+                "WHERE terminal_id = ? AND is_paired = 1 AND language IS NOT ?",
+                (language, terminal_id, language),
+            )
+
     # Everything a mode change overwrites, so that it can be undone completely.
     _UNDO_COLUMNS = (
         "target_user_id",

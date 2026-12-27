@@ -448,6 +448,12 @@ def create_app(
         catalog = TRANSLATIONS.get(language, TRANSLATIONS["en"])
         return catalog.get(key, TRANSLATIONS["en"].get(key, key))
 
+    def share_language_with_terminal() -> None:
+        """The paired terminal speaks the language of its operator."""
+        terminal_id = str(session.get("active_terminal_id") or "")
+        if terminal_id:
+            store.set_terminal_language(terminal_id, request_language())
+
     def connected_terminal() -> dict[str, Any] | None:
         """The operator's paired terminal, for the menu on every page."""
         terminal_id = str(session.get("active_terminal_id") or "")
@@ -1178,6 +1184,7 @@ def create_app(
         if not target.startswith("/") or target.startswith("//"):
             target = url_for("login")
         session["language"] = selected
+        share_language_with_terminal()
         response = redirect(target)
         response.set_cookie(
             "bridge_language",
@@ -1327,6 +1334,7 @@ def create_app(
                 if setting_name in values:
                     app.config[config_name] = values[setting_name]
             session["language"] = language
+            share_language_with_terminal()
             if snipe_client is None:
                 snipe = SnipeClient(
                     app.config["SNIPEIT_BASE_URL"],
@@ -1609,6 +1617,8 @@ def create_app(
             if pair_request:
                 pairing_expires_in = max(0, int(pair_request["expires_at"]) - now)
 
+        # The language may have changed while a pairing code was on the screen.
+        share_language_with_terminal()
         mode = request.args.get("mode", "").strip()
         batch_mode = request.args.get("batch", "0").strip() == "1"
         users: list[dict[str, Any]] = []
@@ -2350,6 +2360,8 @@ def create_app(
             response.headers["Cache-Control"] = "no-store"
             return response
         if terminal_record["is_paired"]:
+            if request.args.get("used") == "1":
+                store.touch_terminal(terminal_id)
             target_user_id = terminal_record["target_user_id"] or 0
             return_choice = terminal_record["return_choice"] or "-"
             response = Response(
@@ -2357,7 +2369,8 @@ def create_app(
                 f"{terminal_record['operation_mode']}:"
                 f"{int(terminal_record['batch_mode'])}:"
                 f"{target_user_id}:{return_choice}:"
-                f"{terminal_record['updated_at']}",
+                f"{terminal_record['updated_at']}:"
+                f"{terminal_record['language'] or '-'}",
                 mimetype="text/plain",
             )
         else:
