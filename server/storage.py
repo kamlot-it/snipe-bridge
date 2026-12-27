@@ -1117,9 +1117,12 @@ class Store:
         now = int(time.time())
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            # Panel and terminal keep their keys for different times, so remove only
+            # what no one needs, and let an expired key be used again.
             connection.execute(
-                "DELETE FROM processed_requests WHERE created_at < ?",
-                (now - ttl_seconds,),
+                "DELETE FROM processed_requests "
+                "WHERE created_at < ? OR (request_key = ? AND created_at < ?)",
+                (now - 3600, request_key, now - ttl_seconds),
             )
             cursor = connection.execute(
                 "INSERT OR IGNORE INTO processed_requests(request_key, created_at) "

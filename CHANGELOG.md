@@ -9,6 +9,7 @@
 - put the list confirmation directly under the scan field, the newest asset first, and a short remove button in each row;
 - open the terminal diagnostics from the short address `/terminal/diagnostics` and from the version line of an unpaired terminal, with a self-measuring sample of the confirmation screen and a ruler;
 - add `TERMINAL_SEAMLESS_LOADING`, off by default, which updates the terminal without opening a new page and without the browser bar;
+- recover in seconds when an old browser loses a form on the way: the terminal repeats it with a key by which the server runs it only once, and the container no longer keeps idle connections open;
 - keep failed items on the terminal list after a batch, each with its reason, instead of clearing the whole list;
 - limit messages in terminal addresses, which could exceed what IE 6 accepts;
 - add a language switch to the operator menu;

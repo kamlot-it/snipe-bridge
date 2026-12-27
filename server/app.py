@@ -58,6 +58,9 @@ PAIR_QR_PREFIX = "STBPAIR1:"
 SUBMISSION_TTL_SECONDS = 30
 SUBMISSION_WAIT_SECONDS = 15
 UNDO_TTL_SECONDS = 30
+# The terminal repeats a form after silence, up to its last attempt.
+TERMINAL_SUBMISSION_TTL_SECONDS = 180
+TERMINAL_SUBMISSION_WAIT_SECONDS = 60
 PAIR_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 API_TOKEN_MASK = "•" * 12
 AUDIT_PER_PAGE_OPTIONS = (25, 50, 100, 200)
@@ -752,6 +755,43 @@ def create_app(
             else:
                 session.pop(key, None)
         return redirect(outcome["location"])
+
+    @app.before_request
+    def answer_repeated_terminal_form() -> Any:
+        """Run a form that the terminal sent again only once."""
+        if request.method != "POST" or not request.path.startswith("/terminal/"):
+            return None
+        supplied = request.form.get("idempotency_key", "")
+        if not re.fullmatch(r"[0-9a-f]{32}", supplied):
+            return None
+        terminal_id = get_terminal_id()
+        if not terminal_id:
+            return None
+        request_key = hashlib.sha256(
+            f"{terminal_id}\0{request.path}\0{supplied}".encode("ascii")
+        ).hexdigest()
+        repeated = request.form.get("attempt", "1") != "1"
+        if store.begin_request(request_key, TERMINAL_SUBMISSION_TTL_SECONDS):
+            if repeated:
+                app.logger.warning(
+                    "Terminal %s repeated %s: the first copy never arrived.",
+                    terminal_id[:8],
+                    request.path,
+                )
+            g.request_key = request_key
+            return None
+        app.logger.warning(
+            "Terminal %s repeated %s: the first copy is running or done.",
+            terminal_id[:8],
+            request.path,
+        )
+        deadline = time.monotonic() + TERMINAL_SUBMISSION_WAIT_SECONDS
+        while time.monotonic() < deadline:
+            outcome = store.request_outcome(request_key)
+            if outcome:
+                return redirect(outcome["location"])
+            time.sleep(0.1)
+        return redirect(url_for("terminal", t=terminal_id))
 
     @app.after_request
     def remember_submission(response: Any) -> Any:

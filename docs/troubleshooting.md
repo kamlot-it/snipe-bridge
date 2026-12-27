@@ -173,3 +173,12 @@ Keep `SQLITE_WAL_ENABLED=true` and do not mount the database on a filesystem wit
 ## Terminal layout does not fit the screen
 
 Open `/terminal/diagnostics` on the handheld, or tap the version line at the bottom of the pairing screen. The page starts with a sample of the confirmation screen, then shows the sizes reported by the browser, the measured height of each part of the sample, and a ruler for reading the visible height. **Save result** also records them in the activity history, so they can be read on a computer.
+
+## Terminal shows "Loading" for several seconds
+
+With `TERMINAL_SEAMLESS_LOADING` the terminal repeats a form after 7 seconds without an answer. The container log says what happened:
+
+- `the first copy never arrived`: the terminal browser or the network lost it;
+- `the first copy is running or done`: the server or Snipe-IT was slow, or the answer was lost.
+
+A repeated form is recognized and runs only once.

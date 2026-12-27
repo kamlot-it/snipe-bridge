@@ -425,8 +425,8 @@
     /*
      * Replace the screen without opening a new page, so that the browser does
      * not show its bar. Everything here must work in IE Mobile 6. When anything
-     * is unexpected, open the terminal page normally. Never send a form again:
-     * the server may already have carried it out.
+     * is unexpected, open the terminal page normally. A form is sent again only
+     * with the same key, by which the server recognizes it and runs it once.
      */
     var screenRequest = null;
     var screenTimer = null;
@@ -477,22 +477,41 @@
       screenLoadingTimer = window.setTimeout(function() { item.style.display = 'block'; }, 400);
     }
 
+    function newFormKey() {
+      var digits = '0123456789abcdef';
+      var key = '';
+      while (key.length < 32) { key += digits.charAt(Math.floor(Math.random() * 16)); }
+      return key;
+    }
+
     function requestScreen(method, address, data) {
+      terminalActionLocked = true;
+      stopStatusPoll();
+      showScreenLoading(true);
+      if (method == 'POST') {
+        data += (data ? '&' : '') + 'idempotency_key=' + newFormKey();
+      }
+      sendScreenRequest(method, address, data, 1);
+    }
+
+    /* Old browsers sometimes lose a form on the way, so silence is not trusted. */
+    function sendScreenRequest(method, address, data, attempt) {
       var request = makeStatusRequest();
       if (!request) {
         openTerminalPage(true);
         return;
       }
-      terminalActionLocked = true;
-      stopStatusPoll();
-      showScreenLoading(true);
       screenRequest = request;
       screenTimer = window.setTimeout(function() {
         if (screenRequest !== request) { return; }
         screenRequest = null;
         try { request.abort(); } catch (ignore) {}
-        openTerminalPage(true);
-      }, 45000);
+        if (attempt < 3) {
+          sendScreenRequest(method, address, data, attempt + 1);
+        } else {
+          openTerminalPage(true);
+        }
+      }, attempt < 3 ? 7000 : 60000);
       request.onreadystatechange = function() {
         if (request.readyState != 4 || screenRequest !== request) { return; }
         screenRequest = null;
@@ -502,6 +521,11 @@
           var status = 0;
           var text = '';
           try { status = request.status; text = request.responseText || ''; } catch (ignore) {}
+          /* 0 and the 12000 codes of Windows mean that the connection broke. */
+          if ((status == 0 || status >= 12000) && attempt < 3) {
+            window.setTimeout(function() { sendScreenRequest(method, address, data, attempt + 1); }, 500);
+            return;
+          }
           showScreenLoading(false);
           if (status != 200) {
             openTerminalPage(true);
@@ -514,9 +538,10 @@
       try {
         request.open(method, address, true);
         if (method == 'POST') { request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded'); }
-        request.send(data);
+        request.send(method == 'POST' ? data + '&attempt=' + attempt : null);
       } catch (error) {
         screenRequest = null;
+        window.clearTimeout(screenTimer);
         openTerminalPage(true);
       }
     }

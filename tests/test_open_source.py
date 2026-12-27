@@ -1365,7 +1365,7 @@ def test_seamless_loading_is_optional_and_never_resends_a_form(client, app):
     # IE 6 has two connections: a form may not wait behind background requests.
     assert "/terminal/touch" not in page
     sending = script[script.index("function requestScreen") :]
-    assert sending.index("stopStatusPoll();") < sending.index("request.send(data)")
+    assert sending.index("stopStatusPoll();") < sending.index("request.send(")
     assert not re.search(r"=>|\b(?:let|const|class)\s|`|\.forEach|fetch\(|FormData", script)
 
     app.config["TERMINAL_SAFE_MODE"] = True
@@ -1529,3 +1529,41 @@ def test_operator_menu_changes_the_language_and_returns(client):
     assert response.headers["Location"] == "/operator/logs?per_page=50"
     polish = client.get(response.headers["Location"]).get_data(as_text=True)
     assert "Historia operacji" in polish and 'aria-label="Język interfejsu"' in polish
+
+
+def test_repeated_terminal_form_runs_once_and_gets_the_same_answer(client, app):
+    store = app.extensions["store"]
+    snipe = app.extensions["snipe"]
+    checked_out = []
+    snipe.checkout_asset = lambda asset_id, *_args: checked_out.append(asset_id)
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "en")
+    store.reconfigure_terminal_checkout(terminal_id, 7, "Recipient", "", "Operator")
+    client.set_cookie(
+        "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+    )
+
+    def send(action, key, attempt, **fields):
+        return client.post(
+            f"/terminal/{action}?t={terminal_id}",
+            data={"idempotency_key": key, "attempt": str(attempt), **fields},
+        ).headers["Location"]
+
+    send("scan", "a" * 32, 1, code="A")
+    first = send("confirm", "b" * 32, 1)
+    assert "result=success" in first and checked_out == [64]
+    # Without the key this would answer that there is nothing to confirm.
+    assert send("confirm", "b" * 32, 2) == first
+    assert checked_out == [64]
+
+    # A copy that arrives first is carried out, whatever its number.
+    send("scan", "c" * 32, 3, code="A")
+    assert store.get_pending(terminal_id)
+    assert "result=success" in send("confirm", "d" * 32, 2)
+    assert checked_out == [64, 64]
+
+
+def test_container_does_not_keep_idle_connections():
+    dockerfile = (Path(__file__).parents[1] / "Dockerfile").read_text("utf-8")
+    assert '"--keep-alive", "0"' in dockerfile
