@@ -2392,6 +2392,8 @@ def create_app(
                     "viewport",
                     "body",
                     "scroll",
+                    "avail",
+                    "layout",
                     "user_agent",
                     "profile",
                 )

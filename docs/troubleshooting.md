@@ -172,4 +172,4 @@ Keep `SQLITE_WAL_ENABLED=true` and do not mount the database on a filesystem wit
 
 ## Terminal layout does not fit the screen
 
-Open `/terminal/diagnostics` on the handheld, or tap the version line at the bottom of the pairing screen. The page shows the screen and viewport size reported by the browser. **Save result** also records them in the activity history, so they can be read on a computer.
+Open `/terminal/diagnostics` on the handheld, or tap the version line at the bottom of the pairing screen. The page starts with a sample of the confirmation screen, then shows the sizes reported by the browser, the measured height of each part of the sample, and a ruler for reading the visible height. **Save result** also records them in the activity history, so they can be read on a computer.

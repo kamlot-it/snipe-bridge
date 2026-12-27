@@ -1300,3 +1300,18 @@ def test_diagnostics_open_from_the_short_address(app):
     stranger.set_cookie(cookie, "wrong")
     location = stranger.get("/terminal/diagnostics").headers["Location"]
     assert terminal_id not in location
+
+
+def test_diagnostics_measure_the_real_confirmation_layout(app):
+    web = app.test_client()
+    page = web.get("/terminal/diagnostics", follow_redirects=True)
+    body = page.get_data(as_text=True)
+    assert "terminal.css" in body and "SAMPLE SCREEN" in body
+    # The sample must keep using the classes of the screen it stands for.
+    terminal = (Path(__file__).parents[1] / "server/templates/terminal.html").read_text("utf-8")
+    for name in ("who", "block", "asset-table", "two-buttons", "button half confirm", "scan-input scan-wide"):
+        assert f'class="{name}"' in body and f'class="{name}"' in terminal
+    web.post(page.request.full_path, data={"layout": "H28 W58", "avail": "320 x 320"})
+    event = app.extensions["store"].recent_logs(1)[0]
+    assert event["action"] == "diagnostic"
+    assert "layout=H28 W58" in event["message"]

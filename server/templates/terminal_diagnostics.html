@@ -6,28 +6,56 @@
   <meta name="HandheldFriendly" content="true">
   <meta name="viewport" content="width=320, initial-scale=1.0">
   <title>Diagnostyka terminala</title>
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='90') }}">
   <style type="text/css">
     html, body { width: 320px; max-width: 320px; margin: 0; padding: 0; overflow-x: hidden; background: #f5f6f7; color: #151515; font-family: Arial, Helvetica, sans-serif; }
     .head { width: 310px; padding: 8px 5px; border-bottom: 3px solid #202124; background: #202124; color: #fff; font-size: 14px; text-align: center; }
-    .panel { width: 286px; margin: 7px 8px; border: 1px solid #d5d9de; padding: 7px; overflow: hidden; background: #fff; }
-    h1 { margin: 0 0 6px; color: #151515; font-size: 18px; }
-    p { margin: 4px 0; font-size: 11px; line-height: 14px; }
-    table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
-    td { padding: 4px 2px; border-bottom: 1px solid #e1e4e8; overflow: hidden; word-wrap: break-word; }
-    td:first-child { width: 40%; color: #5d636b; }
+    .diag { width: 286px; margin: 7px 8px; border: 1px solid #d5d9de; padding: 7px; overflow: hidden; background: #fff; }
+    .diag h1 { margin: 0 0 6px; color: #151515; font-size: 18px; }
+    .diag p { margin: 4px 0; font-size: 11px; line-height: 14px; }
+    .diag table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
+    .diag td { padding: 4px 2px; border-bottom: 1px solid #e1e4e8; overflow: hidden; word-wrap: break-word; }
+    .diag td:first-child { width: 40%; color: #5d636b; }
     .ruler { height: 15px; margin: 4px 0; border-left: 2px solid #FFCD05; border-right: 2px solid #FFCD05; background: #eceef1; color: #151515; font-size: 9px; line-height: 15px; text-align: center; }
     .r286 { width: 256px; }
     .r304 { width: 272px; }
     .r320 { width: 282px; border-right-color: #b42318; }
-    .button { display: block; width: 278px; height: 38px; margin: 7px auto 0; border: 2px solid #FFCD05; padding: 0; background: #FFCD05; color: #151515; font-size: 13px; font-weight: bold; text-align: center; }
+    .diag .button { display: block; width: 278px; height: 38px; margin: 7px auto 0; border: 2px solid #FFCD05; padding: 0; background: #FFCD05; color: #151515; font-size: 13px; font-weight: bold; text-align: center; }
     .back { display: block; width: 282px; margin: 6px auto; padding: 8px 0; border: 1px solid #868d96; background: #fff; color: #151515; font-size: 11px; font-weight: bold; text-align: center; text-decoration: none; }
     .ok { margin: 5px 0; padding: 5px; background: #e2f1e9; color: #0f5638; font-size: 11px; text-align: center; }
+    .marks { width: 320px; }
+    .marks div { width: 316px; height: 19px; border-bottom: 1px solid #868d96; padding: 0 2px; overflow: hidden; color: #151515; background: #fff; font-size: 12px; line-height: 19px; }
+    .sample-header { background-color: #202124; color: #fff; }
     .foot { width: 312px; padding: 4px; color: #5d636b; font-size: 9px; text-align: center; }
   </style>
 </head>
 <body onload="collectDiagnostics()">
+  <div id="sample">
+  <table id="sample-header" class="header-table sample-header" cellspacing="0" cellpadding="0"><tr><td class="header-title"><b>WZÓR EKRANU</b></td></tr></table>
+  <div id="sample-who" class="who"><span class="who-label">Odbiorca</span><b>Test Test</b><span>test@example.org</span></div>
+  <div id="sample-asset" class="block">
+    <table class="asset-table" cellspacing="0" cellpadding="0"><tr>
+      <td class="asset-image-cell"><img class="asset-image" src="{{ url_for('static', filename='favicon.png', v='3') }}" width="78" height="72" alt=""></td>
+      <td class="asset-text">
+        <div class="asset-category">Test</div>
+        <div class="asset-model">Test 5440</div>
+        <div class="asset-tag"><b>TEST-00412</b></div>
+        <div class="asset-line"><span>S/N</span> SN-00064</div>
+        <div class="asset-line"><span>Nazwa:</span> Test</div>
+        <div class="asset-line"><span>Dopasowano po:</span> Asset Tag</div>
+      </td>
+    </tr></table>
+  </div>
+  <table id="sample-buttons" class="two-buttons" cellspacing="0" cellpadding="0"><tr>
+    <td><input class="button half confirm" type="button" value="PRZYPISZ"></td>
+    <td class="button-gap"></td>
+    <td><input class="button half cancel" type="button" value="ANULUJ"></td>
+  </tr></table>
+  <div id="sample-hint" class="key-hint">Zielony zatwierdza, czerwony anuluje.</div>
+  </div>
+  <div class="block"><input id="sample-input" class="scan-input scan-wide" type="text" value="" readonly><input id="sample-ok" class="button scan-button wide" type="button" value="OK"></div>
   <div class="head"><b>DIAGNOSTYKA TERMINALA</b></div>
-  <div class="panel">
+  <div class="diag">
     <h1>Rozmiar i profil</h1>
     {% if saved %}<div class="ok">Zapisano wynik w dzienniku operacji.</div>{% endif %}
     <table cellspacing="0" cellpadding="0">
@@ -35,6 +63,8 @@
       <tr><td>Viewport</td><td id="viewport-value">—</td></tr>
       <tr><td>Body</td><td id="body-value">—</td></tr>
       <tr><td>Scroll</td><td id="scroll-value">—</td></tr>
+      <tr><td>Avail</td><td id="avail-value">—</td></tr>
+      <tr><td>Wzór</td><td id="layout-value">—</td></tr>
       <tr><td>Profil</td><td>{{ profile }}</td></tr>
       <tr><td>Build</td><td>v{{ bridge_version }}</td></tr>
     </table>
@@ -47,11 +77,18 @@
       <input id="diag-viewport" type="hidden" name="viewport" value="">
       <input id="diag-body" type="hidden" name="body" value="">
       <input id="diag-scroll" type="hidden" name="scroll" value="">
+      <input id="diag-avail" type="hidden" name="avail" value="">
+      <input id="diag-layout" type="hidden" name="layout" value="">
       <input id="diag-user-agent" type="hidden" name="user_agent" value="">
       <input type="hidden" name="profile" value="{{ profile }}">
       <input class="button" type="submit" value="ZAPISZ WYNIK">
     </form>
+    <a class="back" href="#marks">LINIJKA</a>
     <a class="back" href="{{ url_for('terminal') }}?t={{ terminal_id }}">WRÓĆ DO TERMINALA</a>
+  </div>
+  <a name="marks"></a>
+  <div class="marks">
+    {% for mark in range(20, 501, 20) %}<div>{{ mark }}</div>{% endfor %}
   </div>
   <div class="foot">ID {{ terminal_id }} · v{{ bridge_version }}</div>
   <script type="text/javascript">
@@ -64,6 +101,10 @@
       if (display) { display.innerHTML = value; }
       if (input) { input.value = value; }
     }
+    function measured(id) {
+      var item = document.getElementById(id);
+      return item ? item.offsetHeight : 0;
+    }
     function collectDiagnostics() {
       var root = document.documentElement || {};
       var body = document.body || {};
@@ -71,6 +112,11 @@
       setDiagnosticValue('viewport-value', 'diag-viewport', dimensions(root.clientWidth || body.clientWidth, root.clientHeight || body.clientHeight));
       setDiagnosticValue('body-value', 'diag-body', dimensions(body.clientWidth, body.clientHeight));
       setDiagnosticValue('scroll-value', 'diag-scroll', dimensions(body.scrollWidth, body.scrollHeight));
+      setDiagnosticValue('avail-value', 'diag-avail', dimensions(screen.availWidth, screen.availHeight));
+      setDiagnosticValue('layout-value', 'diag-layout',
+        'H' + measured('sample-header') + ' W' + measured('sample-who') + ' A' + measured('sample-asset') +
+        ' B' + measured('sample-buttons') + ' K' + measured('sample-hint') + ' R' + measured('sample') +
+        ' I' + measured('sample-input') + ' O' + measured('sample-ok'));
       document.getElementById('diag-user-agent').value = String(navigator.userAgent || '');
       return true;
     }
