@@ -1163,8 +1163,9 @@ def test_connection_test_uses_the_values_in_the_form(snipe_requests):
     # The mask means the stored token. Nothing in the test is saved.
     calls.clear()
     form["snipeit_api_token"] = masked
+    form["snipeit_base_url"] = "https://saved.example.org/snipe"
     check_settings(web, "test-connection", **form)
-    assert ("connection", "https://new.example.org", "saved-token") in calls
+    assert ("connection", "https://saved.example.org/snipe", "saved-token") in calls
     assert application.config["SNIPEIT_BASE_URL"] == "https://saved.example.org"
     assert application.config["SNIPEIT_STATUS_CHECKOUT"] == "Deployed"
     assert "saved-token" not in check_settings(web, "test-connection", **form).text
@@ -1190,9 +1191,12 @@ def test_status_refresh_asks_the_server_in_the_form(snipe_requests):
     _application, web, calls = snipe_requests
     calls.clear()
     body = check_settings(
-        web, "refresh-statuses", snipeit_base_url="https://new.example.org"
+        web,
+        "refresh-statuses",
+        snipeit_base_url="https://new.example.org",
+        snipeit_api_token="new-token",
     ).json
-    assert ("list", "https://new.example.org", "saved-token") in calls
+    assert ("list", "https://new.example.org", "new-token") in calls
     assert {"name": "Wydane", "type": "deployable"} in body["statuses"]
 
 
@@ -1601,3 +1605,61 @@ def test_language_redirect_stays_in_the_application(client, target):
 def test_data_cannot_use_the_markers_of_the_translator():
     page = '<option value="a">\ue000P1\ue001</option><option value="secret">b</option>'
     assert localize_html(page, "en").count("secret") == 1
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://new.example.org",
+        "http://saved.example.org",
+        "https://saved.example.org:8443",
+        "https://saved.example.org@new.example.org",
+        "https://new.example.org\\@saved.example.org",
+        "https://saved.example.org.example.net",
+        "https://saved.example.org:port",
+    ],
+)
+def test_saved_token_is_never_sent_to_another_server(snipe_requests, address):
+    application, web, calls = snipe_requests
+    page = web.get("/admin/settings").get_data(as_text=True)
+    masked = re.search(r'name="snipeit_api_token" value="([^"]+)"', page).group(1)
+    calls.clear()
+    for token in (masked, ""):
+        for action in ("test-connection", "refresh-statuses"):
+            body = check_settings(
+                web, action, snipeit_base_url=address, snipeit_api_token=token
+            ).json
+            assert body["ok"] is False
+            assert "Enter the API token again" in body["message"]
+        form = {
+            "csrf_token": csrf(page),
+            "app_language": "en",
+            "snipeit_base_url": address,
+            "snipeit_api_token": token,
+            "primary_color": "#FFCD05",
+            "header_color": "#202124",
+        }
+        saved = web.post("/admin/settings", data=form).get_data(as_text=True)
+        assert "Enter the API token again" in saved and "saved-token" not in saved
+        assert application.config["SNIPEIT_BASE_URL"] == "https://saved.example.org"
+    assert not [call for call in calls if call[1] == address]
+
+    web.get("/language/pl?next=/")
+    body = check_settings(web, "test-connection", snipeit_base_url=address).json
+    assert "Wpisz ponownie token API" in body["message"]
+
+
+def test_new_server_is_saved_with_a_typed_token(snipe_requests):
+    application, web, _calls = snipe_requests
+    page = web.get("/admin/settings").get_data(as_text=True)
+    form = {
+        "csrf_token": csrf(page),
+        "app_language": "en",
+        "snipeit_base_url": "https://new.example.org",
+        "snipeit_api_token": "new-token",
+        "primary_color": "#FFCD05",
+        "header_color": "#202124",
+    }
+    assert web.post("/admin/settings", data=form).status_code == 302
+    assert application.config["SNIPEIT_BASE_URL"] == "https://new.example.org"
+    assert application.config["SNIPEIT_API_TOKEN"] == "new-token"

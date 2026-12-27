@@ -73,7 +73,7 @@ Also verify that the technical API account can read status labels.
 Check:
 
 - the base URL contains the installation root, not `/api/v1`;
-- the token belongs to an active Snipe-IT account;
+- the token belongs to an active Snipe-IT account, and it was entered again after the address changed to another server;
 - the container can resolve and reach the hostname;
 - the certificate is valid for the hostname;
 - the reverse proxy does not block API requests;

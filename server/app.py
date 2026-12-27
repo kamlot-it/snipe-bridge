@@ -16,7 +16,7 @@ from datetime import datetime
 from functools import wraps
 from io import BytesIO, StringIO
 from typing import Any, Callable
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.flask_client import OAuth
@@ -58,6 +58,10 @@ PAIR_QR_PREFIX = "STBPAIR1:"
 SUBMISSION_TTL_SECONDS = 30
 SUBMISSION_WAIT_SECONDS = 15
 UNDO_TTL_SECONDS = 30
+TOKEN_NEEDED_MESSAGE = (
+    "Adres Snipe-IT wskazuje inny serwer. Wpisz ponownie token API, "
+    "aby zapisany token nie trafił pod nowy adres."
+)
 # The terminal repeats a form after silence, up to its last attempt.
 TERMINAL_SUBMISSION_TTL_SECONDS = 180
 TERMINAL_SUBMISSION_WAIT_SECONDS = 60
@@ -1358,6 +1362,9 @@ def create_app(
                 values["oidc_client_secret"] = ""
             elif submitted_secret and submitted_secret != API_TOKEN_MASK:
                 values["oidc_client_secret"] = submitted_secret
+            if token_needed_again():
+                flash(TOKEN_NEEDED_MESSAGE, "error")
+                return render_settings(values)
             for color_key in ("primary_color", "header_color"):
                 if not color_pattern.match(values[color_key]):
                     flash(f"Nieprawidłowa wartość koloru: {color_key}.", "error")
@@ -1422,6 +1429,34 @@ def create_app(
             return submitted
         return str(app.config["SNIPEIT_API_TOKEN"])
 
+    def server_address(url: str) -> tuple[str, str, int | None] | None:
+        """Scheme, host, and port: what decides who receives the token."""
+        # Parsers disagree about the host in addresses with these characters.
+        if "\\" in url or "@" in url:
+            return None
+        try:
+            parts = urlsplit(url.strip())
+            port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+            return parts.scheme, (parts.hostname or "").rstrip("."), port
+        except ValueError:
+            return None
+
+    def token_needed_again() -> bool:
+        """The stored token may go only to the server it was saved for."""
+        stored = str(app.config["SNIPEIT_API_TOKEN"])
+        submitted = str(request.form.get("snipeit_api_token") or "").strip()
+        if (
+            not stored
+            or "snipeit_base_url" not in request.form
+            or request.form.get("clear_snipeit_api_token") == "1"
+            or (submitted and submitted != API_TOKEN_MASK)
+        ):
+            return False
+        new_address = server_address(request.form["snipeit_base_url"])
+        return new_address is None or new_address != server_address(
+            str(app.config["SNIPEIT_BASE_URL"])
+        )
+
     def submitted_snipe() -> tuple[SnipeClient, bool]:
         """Client for the connection in the form, and whether it is unsaved."""
         if "snipeit_base_url" not in request.form:
@@ -1470,6 +1505,8 @@ def create_app(
     @app.post("/admin/settings/test-connection")
     @admin_required
     def admin_test_connection() -> Any:
+        if token_needed_again():
+            return settings_result(TOKEN_NEEDED_MESSAGE, "toast-error")
         client, unsaved = submitted_snipe()
         status_names = []
         for config_name in (
@@ -1503,6 +1540,8 @@ def create_app(
     @app.post("/admin/settings/refresh-statuses")
     @admin_required
     def admin_refresh_statuses() -> Any:
+        if token_needed_again():
+            return settings_result(TOKEN_NEEDED_MESSAGE, "toast-error")
         client, _unsaved = submitted_snipe()
         try:
             statuses = client.list_status_labels()

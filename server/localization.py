@@ -376,6 +376,7 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("Oba przyciski używają wartości z tego formularza, także niezapisanych.", "Both buttons use the values in this form, including unsaved ones."),
     ("Wykonano:", "Done:"),
     ("Nieudane pozycje zostały na liście.", "The failed items are still on the list."),
+    ("Adres Snipe-IT wskazuje inny serwer. Wpisz ponownie token API, aby zapisany token nie trafił pod nowy adres.", "The Snipe-IT address points to another server. Enter the API token again, so that the saved token is not sent to the new address."),
     ("Motyw", "Theme"),
     ("Jasny", "Light"),
     ("Ciemny", "Dark"),
