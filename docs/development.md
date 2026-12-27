@@ -70,7 +70,7 @@ The terminal frontend is intentionally not a modern single-page application. Pre
 - ordinary document refresh where old browser engines are unstable with partial updates;
 - no dependency on modern JavaScript frameworks.
 
-`TERMINAL_SEAMLESS_LOADING` is an opt-in exception to the ordinary refresh. `terminal.html` then requests the same server-rendered page in the background and replaces the part between `<!--screen-start-->` and `<!--screen-end-->`. When you change it:
+`TERMINAL_SEAMLESS_LOADING` is on by default because it was confirmed on an MC319Z with IE Mobile 6. Setting it to `false` restores the ordinary refresh for engines that are unstable with partial updates. When it is on, `terminal.html` requests the same server-rendered page in the background and replaces the part between `<!--screen-start-->` and `<!--screen-end-->`. When you change it:
 
 - write ES3 only, and keep everything the script needs to show inside the replaced part, so that it follows the language;
 - abort the status poll before sending a form, because IE 6 has two connections to a server;

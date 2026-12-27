@@ -1341,6 +1341,8 @@ def test_terminal_header_says_whose_assets_are_processed(app):
 
 
 def test_seamless_loading_is_optional_and_never_resends_a_form(client, app):
+    assert app.config["TERMINAL_SEAMLESS_LOADING"] is True
+    app.config["TERMINAL_SEAMLESS_LOADING"] = False
     ordinary = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
     assert "requestScreen" not in ordinary and "form.submit();" in ordinary
     assert "window.location.replace(reloadUrl)" in ordinary

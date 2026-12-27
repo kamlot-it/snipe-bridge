@@ -264,7 +264,7 @@ def create_app(
         LOGO_PATH=os.getenv("LOGO_PATH", "/data/branding/logo"),
         ASSET_IMAGES_ENABLED=env_bool("ASSET_IMAGES_ENABLED", True),
         TERMINAL_SAFE_MODE=env_bool("TERMINAL_SAFE_MODE", False),
-        TERMINAL_SEAMLESS_LOADING=env_bool("TERMINAL_SEAMLESS_LOADING", False),
+        TERMINAL_SEAMLESS_LOADING=env_bool("TERMINAL_SEAMLESS_LOADING", True),
         TERMINAL_COOKIE_SECURE=env_bool("TERMINAL_COOKIE_SECURE", False),
         PAIR_TTL_MINUTES=int(os.getenv("PAIR_TTL_MINUTES", "15")),
         TERMINAL_IDLE_MINUTES=int(os.getenv("TERMINAL_IDLE_MINUTES", "15")),

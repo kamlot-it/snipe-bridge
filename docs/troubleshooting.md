@@ -141,6 +141,8 @@ TERMINAL_SAFE_MODE=true
 ASSET_IMAGES_ENABLED=false
 ```
 
+To keep the normal terminal view, first try only `TERMINAL_SEAMLESS_LOADING=false`, which returns to ordinary page loads.
+
 Restart the container, end the old session, and pair again. Also close other terminal applications and remove browser plugins/toolbars. Safe mode intentionally sacrifices some dynamic behavior for stability.
 
 ## Wrong or stretched asset image
