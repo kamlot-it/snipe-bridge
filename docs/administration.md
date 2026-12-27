@@ -17,7 +17,7 @@ Avoid using a personal administrator token. Record token ownership and rotation 
 
 ## Status mappings
 
-Open the **Snipe-IT** tab in **Settings**, enter a valid Snipe-IT URL/token, and choose **Refresh status list**. **Test connection** on the same tab checks the saved values. The application reports success, warning, or failure in a temporary popup.
+Open the **Snipe-IT** tab in **Settings**, enter a valid Snipe-IT URL/token, and choose **Refresh status list**. **Test connection** on the same tab checks the address, the token, and the three selected statuses. Both buttons use the values in the form, including unsaved ones, and save nothing. The application reports success, warning, or failure in a temporary popup.
 
 Select:
 

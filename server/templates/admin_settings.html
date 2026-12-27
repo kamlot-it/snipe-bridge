@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Settings | {{ app_name }}{% endblock %}
 {% macro status_select(name, value) -%}
-<select name="{{ name }}" required>
+<select name="{{ name }}" data-status-select data-gone="unavailable" required>
   {% if value and value not in status_names %}<option data-no-localize value="{{ value }}" selected>{{ value }} · unavailable</option>{% endif %}
   {% for status in status_options %}<option data-no-localize value="{{ status.name }}"{% if status.name == value %} selected{% endif %}>{{ status.name }}{% if status.type %} · {{ status.type }}{% endif %}</option>{% endfor %}
 </select>
@@ -50,8 +50,12 @@
     <label>Checkout status{{ status_select('snipeit_status_checkout', settings.snipeit_status_checkout) }}</label>
     <label>Ready status{{ status_select('snipeit_status_ready', settings.snipeit_status_ready) }}</label>
     <label>Service status{{ status_select('snipeit_status_service', settings.snipeit_status_service) }}</label>
-    <button class="secondary-button" type="submit" formaction="{{ url_for('admin_refresh_statuses') }}" formmethod="post">Refresh status list</button>
-    <button class="secondary-button" type="submit" form="connection-test">Test połączenia</button>
+    <div class="wide snipe-check">
+      <button class="secondary-button" type="submit" formnovalidate formaction="{{ url_for('admin_test_connection') }}" data-settings-check>Test połączenia</button>
+      <button class="secondary-button" type="submit" formnovalidate formaction="{{ url_for('admin_refresh_statuses') }}" data-settings-check>Refresh status list</button>
+      <p class="muted">Oba przyciski używają wartości z tego formularza, także niezapisanych.</p>
+      <p class="notice" id="snipe-check-result" role="status" data-failed="Nie udało się wczytać danych. Sprawdź połączenie i spróbuj ponownie." hidden></p>
+    </div>
     </div>
   </section>
 
@@ -78,11 +82,6 @@
     <p class="bar-hint"><span>Zmiany działają od razu po zapisaniu.</span></p>
     <button class="primary-button" type="submit">Save settings</button>
   </div></div>
-</form>
-<form method="post" action="{{ url_for('operator_test') }}" id="connection-test">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <input type="hidden" name="idempotency_key" value="{{ new_request_key() }}">
-  <input type="hidden" name="return_to" value="settings">
 </form>
 <script>
 (function () {

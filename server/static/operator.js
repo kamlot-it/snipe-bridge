@@ -52,6 +52,56 @@
     if (event.target.name === 'user_id') { showPerson(); }
   });
 
+  /* ---- Snipe-IT checks in the settings: the page and unsaved values stay ---- */
+  function fillStatuses(statuses) {
+    document.querySelectorAll('[data-status-select]').forEach(function (select) {
+      var value = select.value;
+      var known = statuses.some(function (status) { return status.name === value; });
+      var options = statuses.map(function (status) {
+        return new Option(status.type ? status.name + ' · ' + status.type : status.name, status.name);
+      });
+      if (value && !known) { options.unshift(new Option(value + ' · ' + select.dataset.gone, value)); }
+      select.replaceChildren.apply(select, options);
+      select.value = value;
+    });
+  }
+  var checkResult = document.getElementById('snipe-check-result');
+  function showCheck(message, ok) {
+    checkResult.className = 'notice ' + (ok ? 'notice-success' : 'notice-error');
+    checkResult.textContent = message;
+    checkResult.hidden = false;
+  }
+  if (checkResult) {
+    var checks = Array.prototype.slice.call(document.querySelectorAll('[data-settings-check]'));
+    checks.forEach(function (button) {
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        var data = new FormData(button.form);
+        data.delete('logo');
+        checkResult.hidden = true;
+        checks.forEach(function (item) { item.disabled = true; });
+        button.setAttribute('aria-busy', 'true');
+        fetch(button.getAttribute('formaction'), { method: 'POST', body: data, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+          .then(function (response) {
+            if (!response.ok) { throw new Error('HTTP ' + response.status); }
+            return response.json();
+          })
+          .then(function (body) {
+            if (body.statuses) { fillStatuses(body.statuses); }
+            showCheck(body.message, body.ok);
+          })
+          .catch(function () { showCheck(checkResult.dataset.failed, false); })
+          .finally(function () {
+            checks.forEach(function (item) { item.disabled = false; });
+            button.removeAttribute('aria-busy');
+            button.focus();
+          });
+      });
+    });
+    // A result describes the values it was made with.
+    document.getElementById('snipe-it').addEventListener('input', function () { checkResult.hidden = true; });
+  }
+
   /* ---- Settings tabs ---- */
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-tab]'));
   function showTab(name, focus) {

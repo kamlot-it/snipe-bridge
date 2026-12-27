@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 
 from server.app import create_app
 from server.localization import PHRASES, localize_html
-from server.snipe import Resolution, SnipeClient
+from server.snipe import Resolution, SnipeClient, SnipeError
 
 
 class SettingsSnipeStub:
@@ -1086,9 +1086,124 @@ def test_operations_are_unavailable_until_a_terminal_is_paired(client, app):
     assert "mode=checkout" in client.get("/operator/logs").get_data(as_text=True)
 
 
-def test_connection_test_returns_to_the_page_it_was_started_from(client):
+@pytest.fixture()
+def snipe_requests(tmp_path, monkeypatch):
+    """An app with a real client class whose calls are recorded, not sent."""
+    calls = []
+
+    class RecordingSnipe(SettingsSnipeStub):
+        def __init__(self, base_url, token, custom_field, **_options):
+            super().__init__()
+            self.connection = (base_url, token)
+
+        def test_connection(self):
+            calls.append(("connection", *self.connection))
+
+        def list_status_labels(self):
+            calls.append(("list", *self.connection))
+            return super().list_status_labels()
+
+        def get_status_label_exact(self, name):
+            calls.append(("status", name))
+            if name not in {"Deployed", "Ready to Deploy", "Wydane"}:
+                raise SnipeError(f"Brak statusu „{name}” w Snipe-IT.")
+            return {"id": 1, "name": name}
+
+    monkeypatch.setattr("server.app.SnipeClient", RecordingSnipe)
+    application = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "test-secret",
+            "ADMIN_USERNAME": "root",
+            "ADMIN_PASSWORD": "correct-horse-battery-staple",
+            "DATABASE_PATH": str(tmp_path / "bridge.db"),
+            "LOGO_PATH": str(tmp_path / "logo"),
+            "SNIPEIT_BASE_URL": "https://saved.example.org",
+            "SNIPEIT_API_TOKEN": "saved-token",
+            "SNIPEIT_STATUS_SERVICE": "Pending",
+            "APP_LANGUAGE": "en",
+            "DATABASE_BACKUP_INTERVAL_HOURS": 0,
+            "SESSION_COOKIE_SECURE": False,
+        }
+    )
+    web = application.test_client()
+    admin_login(web)
+    return application, web, calls
+
+
+def check_settings(web, action, **fields):
+    token = csrf(web.get("/admin/settings").get_data(as_text=True))
+    return web.post(
+        f"/admin/settings/{action}",
+        data={"csrf_token": token, **fields},
+        headers={"X-Requested-With": "fetch"},
+    )
+
+
+def test_connection_test_uses_the_values_in_the_form(snipe_requests):
+    application, web, calls = snipe_requests
+    masked = re.search(
+        r'name="snipeit_api_token" value="([^"]+)"',
+        web.get("/admin/settings").get_data(as_text=True),
+    ).group(1)
+    form = {
+        "snipeit_base_url": "https://new.example.org/",
+        "snipeit_api_token": "new-token",
+        "snipeit_status_checkout": "Wydane",
+        "snipeit_status_ready": "Ready to Deploy",
+        "snipeit_status_service": "Ready to Deploy",
+    }
+    calls.clear()
+    body = check_settings(web, "test-connection", **form).json
+    assert body["ok"] is True
+    assert "These settings are not saved yet." in body["message"]
+    assert ("connection", "https://new.example.org", "new-token") in calls
+    assert ("status", "Wydane") in calls and ("status", "Pending") not in calls
+
+    # The mask means the stored token. Nothing in the test is saved.
+    calls.clear()
+    form["snipeit_api_token"] = masked
+    check_settings(web, "test-connection", **form)
+    assert ("connection", "https://new.example.org", "saved-token") in calls
+    assert application.config["SNIPEIT_BASE_URL"] == "https://saved.example.org"
+    assert application.config["SNIPEIT_STATUS_CHECKOUT"] == "Deployed"
+    assert "saved-token" not in check_settings(web, "test-connection", **form).text
+
+
+def test_connection_test_names_every_wrong_status_untranslated(snipe_requests):
+    _application, web, _calls = snipe_requests
+    form = {
+        "snipeit_base_url": "https://saved.example.org",
+        "snipeit_status_checkout": "Deployed",
+        "snipeit_status_ready": "Status",
+        "snipeit_status_service": "Pending",
+    }
+    for language, start in (("en", "Missing status"), ("pl", "Brak statusu")):
+        web.get(f"/language/{language}?next=/")
+        body = check_settings(web, "test-connection", **form).json
+        assert body["ok"] is False
+        assert f"{start} „Status”" in body["message"]
+        assert f"{start} „Pending”" in body["message"]
+
+
+def test_status_refresh_asks_the_server_in_the_form(snipe_requests):
+    _application, web, calls = snipe_requests
+    calls.clear()
+    body = check_settings(
+        web, "refresh-statuses", snipeit_base_url="https://new.example.org"
+    ).json
+    assert ("list", "https://new.example.org", "saved-token") in calls
+    assert {"name": "Wydane", "type": "deployable"} in body["statuses"]
+
+
+def test_connection_test_is_for_administrators(client):
+    assert client.post("/admin/settings/test-connection").status_code in {302, 400}
+    assert client.post("/operator/test").status_code in {400, 404}
+
+
+def test_script_attributes_survive_translation(client):
     admin_login(client)
-    token = csrf(client.get("/admin/settings").get_data(as_text=True))
-    for data, target in (({}, "/"), ({"return_to": "settings"}, "/admin/settings")):
-        response = client.post("/operator/test", data={"csrf_token": token, **data})
-        assert response.headers["Location"] == target
+    for language, word in (("en", "unavailable"), ("pl", "niedostępny")):
+        client.get(f"/language/{language}?next=/admin/settings")
+        page = client.get("/admin/settings").get_data(as_text=True)
+        assert page.count(f'data-status-select data-gone="{word}"') == 3

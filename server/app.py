@@ -1247,7 +1247,7 @@ def create_app(
                 "primary_color": str(request.form.get("primary_color") or "#FFCD05"),
                 "header_color": str(request.form.get("header_color") or "#202124"),
                 "snipeit_base_url": str(request.form.get("snipeit_base_url") or "").strip().rstrip("/"),
-                "snipeit_api_token": str(app.config["SNIPEIT_API_TOKEN"]),
+                "snipeit_api_token": submitted_snipe_token(),
                 "snipeit_custom_field": str(request.form.get("snipeit_custom_field") or "").strip(),
                 "snipeit_status_checkout": str(request.form.get("snipeit_status_checkout") or "").strip(),
                 "snipeit_status_ready": str(request.form.get("snipeit_status_ready") or "").strip(),
@@ -1268,11 +1268,6 @@ def create_app(
                     sorted(parse_list(str(request.form.get("oidc_admin_groups") or "")))
                 ),
             }
-            submitted_token = str(request.form.get("snipeit_api_token") or "").strip()
-            if request.form.get("clear_snipeit_api_token") == "1":
-                values["snipeit_api_token"] = ""
-            elif submitted_token and submitted_token != API_TOKEN_MASK:
-                values["snipeit_api_token"] = submitted_token
             submitted_secret = str(request.form.get("oidc_client_secret") or "").strip()
             if request.form.get("clear_oidc_client_secret") == "1":
                 values["oidc_client_secret"] = ""
@@ -1332,24 +1327,116 @@ def create_app(
         }
         return render_settings(values)
 
+    def submitted_snipe_token() -> str:
+        """Token meant by the settings form, where a stored one is masked."""
+        if request.form.get("clear_snipeit_api_token") == "1":
+            return ""
+        submitted = str(request.form.get("snipeit_api_token") or "").strip()
+        if submitted and submitted != API_TOKEN_MASK:
+            return submitted
+        return str(app.config["SNIPEIT_API_TOKEN"])
+
+    def submitted_snipe() -> tuple[SnipeClient, bool]:
+        """Client for the connection in the form, and whether it is unsaved."""
+        if "snipeit_base_url" not in request.form:
+            return snipe, False
+        connection = (
+            str(request.form["snipeit_base_url"]).strip().rstrip("/"),
+            submitted_snipe_token(),
+            str(request.form.get("snipeit_custom_field") or "").strip(),
+        )
+        saved = (
+            str(app.config["SNIPEIT_BASE_URL"]).rstrip("/"),
+            str(app.config["SNIPEIT_API_TOKEN"]),
+            str(app.config["SNIPEIT_CUSTOM_FIELD"]),
+        )
+        if snipe_client is not None:
+            return snipe, connection != saved
+        # A new client also has an empty cache, so the answer is always current.
+        return (
+            SnipeClient(
+                *connection,
+                timeout=app.config["REQUEST_TIMEOUT_SECONDS"],
+                verify_tls=app.config["VERIFY_TLS"],
+                status_cache_seconds=0,
+            ),
+            connection != saved,
+        )
+
+    def settings_result(
+        message: str,
+        category: str,
+        status_names: tuple[str, ...] = (),
+        **details: Any,
+    ) -> Any:
+        """Answer the settings script, or reload the page when it is missing."""
+        if request.headers.get("X-Requested-With") != "fetch":
+            flash(message, category)
+            return redirect(url_for("admin_settings"))
+        # Status names are Snipe-IT data and stay as they are.
+        for index, name in enumerate(status_names):
+            message = message.replace(f"„{name}”", f"„\ue010{index}\ue011”")
+        message = localize_html(message, request_language())
+        for index, name in enumerate(status_names):
+            message = message.replace(f"\ue010{index}\ue011", name)
+        return jsonify({"ok": category == "success", "message": message, **details})
+
+    @app.post("/admin/settings/test-connection")
+    @admin_required
+    def admin_test_connection() -> Any:
+        client, unsaved = submitted_snipe()
+        status_names = []
+        for config_name in (
+            "SNIPEIT_STATUS_CHECKOUT",
+            "SNIPEIT_STATUS_READY",
+            "SNIPEIT_STATUS_SERVICE",
+        ):
+            saved_name = str(app.config[config_name])
+            name = str(request.form.get(config_name.lower(), saved_name)).strip()
+            unsaved = unsaved or name != saved_name
+            status_names.append(name)
+        problems: list[str] = []
+        try:
+            client.test_connection()
+            for name in dict.fromkeys(status_names):
+                try:
+                    client.get_status_label_exact(name)
+                except SnipeError as exc:
+                    problems.append(str(exc))
+        except SnipeError as exc:
+            problems.append(str(exc))
+        if problems:
+            return settings_result(
+                " ".join(problems), "toast-error", tuple(status_names)
+            )
+        message = "Połączenie działa, a wybrane statusy istnieją w Snipe-IT."
+        if unsaved:
+            message += " Te ustawienia nie są jeszcze zapisane."
+        return settings_result(message, "success")
+
     @app.post("/admin/settings/refresh-statuses")
     @admin_required
     def admin_refresh_statuses() -> Any:
+        client, _unsaved = submitted_snipe()
         try:
-            statuses = snipe.list_status_labels()
-            if statuses:
-                flash(
-                    f"Odświeżono listę statusów Snipe-IT: {len(statuses)}.",
-                    "success",
-                )
-            else:
-                flash(
-                    "Snipe-IT zwrócił pustą listę statusów. Zachowano bieżące wartości.",
-                    "toast-warning",
-                )
+            statuses = client.list_status_labels()
         except SnipeError as exc:
-            flash(f"Nie udało się odświeżyć listy statusów: {exc}", "toast-error")
-        return redirect(url_for("admin_settings"))
+            return settings_result(
+                f"Nie udało się odświeżyć listy statusów: {exc}", "toast-error"
+            )
+        if not statuses:
+            return settings_result(
+                "Snipe-IT zwrócił pustą listę statusów. Zachowano bieżące wartości.",
+                "toast-warning",
+            )
+        return settings_result(
+            f"Odświeżono listę statusów Snipe-IT: {len(statuses)}.",
+            "success",
+            statuses=[
+                {"name": str(item["name"]), "type": str(item.get("type") or "")}
+                for item in statuses
+            ],
+        )
 
     @app.get("/auth/oidc")
     def identity_login() -> Any:
@@ -1965,24 +2052,6 @@ def create_app(
                 message="Operator anulował oczekujące parowanie QR.",
             )
         session.pop("pending_pair_token", None)
-        return redirect(url_for("operator_panel"))
-
-    @app.post("/operator/test")
-    @operator_required
-    def operator_test() -> Any:
-        try:
-            snipe.test_connection()
-            for status_name in (
-                app.config["SNIPEIT_STATUS_CHECKOUT"],
-                app.config["SNIPEIT_STATUS_READY"],
-                app.config["SNIPEIT_STATUS_SERVICE"],
-            ):
-                snipe.get_status_label_exact(status_name)
-            flash("Połączenie i wymagane statusy Snipe-IT są poprawne.", "success")
-        except SnipeError as exc:
-            flash(str(exc), "error")
-        if request.form.get("return_to") == "settings" and operator_is_admin():
-            return redirect(url_for("admin_settings"))
         return redirect(url_for("operator_panel"))
 
     @app.get("/operator/logs")
