@@ -76,7 +76,7 @@ Skanuj kolejne urządzenia pojedynczo. Ponowny skan tego samego zasobu pokaże o
 Przed zatwierdzeniem:
 
 - sprawdź liczbę sztuk i całą listę;
-- użyj przycisku **Wybierz do usunięcia** przy błędnie dodanej pozycji;
+- użyj przycisku **Usuń** przy błędnie dodanej pozycji;
 - na ekranie potwierdzenia sprawdź Asset Tag, numer seryjny i dane sprzętu;
 - zielony klawisz usuwa pozycję, czerwony anuluje;
 - wybierz **Zatwierdź listę** dopiero po sprawdzeniu całości.

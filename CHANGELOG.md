@@ -3,7 +3,11 @@
 ## Unreleased
 
 - redesign the desktop operator panel around a permanent menu with the four operations, the history, the settings, and the terminal state;
-- match the terminal, its safe mode, and its diagnostics to the panel with neutral colors and readable labels; page structure, sizes, and scanning are unchanged (checked in a 320 px browser window, not on a Windows CE device);
+- match the terminal, its safe mode, and its diagnostics to the panel with neutral colors and readable labels;
+- fit asset confirmation on a 320 px terminal screen, with the image beside the data and the two buttons side by side;
+- show terminal results as a full-width green or red band and the current operation in the terminal header;
+- put the list confirmation directly under the scan field, the newest asset first, and a short remove button in each row;
+- scanning, hardware keys, and forms on the terminal work as before (checked in a 320 px browser window, not on a Windows CE device);
 - select a recipient first and confirm with a button that repeats the name, such as `Check out to: Alex Morgan`;
 - keep showing what the terminal is set to do after an operation starts;
 - add light and dark themes that follow the system or a choice in the menu;

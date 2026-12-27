@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=320, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>{{ app_name }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='88') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='89') }}">
   {#- Text on configured colours must stay readable on the terminal as well. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
@@ -23,19 +23,23 @@
 </head>
 <body class="{% if not terminal.is_paired %}pairing-page{% endif %}" onload="terminalReady()">
   {% macro asset_summary(asset, match_fields=none) -%}
-    {% if asset_images_enabled and asset.image %}<div class="asset-image-box"><img class="asset-image" src="{{ url_for('terminal_image') }}?t={{ terminal_id }}&amp;asset={{ asset.id }}&amp;v=74" width="78" height="72" alt="Zdjęcie sprzętu"></div>{% endif %}
-    {% if asset.category and asset.category.name %}
-      <div id="asset-category-anchor" class="asset-category" title="{{ asset.category.name|e }}">{{ asset.category.name|truncate(60, true, '…') }}</div>
-    {% elif asset.model and asset.model.category and asset.model.category.name %}
-      <div id="asset-category-anchor" class="asset-category" title="{{ asset.model.category.name|e }}">{{ asset.model.category.name|truncate(60, true, '…') }}</div>
-    {% endif %}
-    <div class="asset-model{% if not asset.model %} missing{% endif %}" title="{{ asset_model_label(asset)|e }}">{{ asset_model_label(asset)|truncate(60, true, '…') }}</div>
-    {% if asset.name %}<div class="asset-name">Nazwa: {{ asset.name }}</div>{% endif %}
-    <table class="details" cellspacing="0" cellpadding="0">
-      <tr><td>Asset Tag</td><td><b>{{ asset.asset_tag or asset.id }}</b></td></tr>
-      {% if asset._bridge_uam_asset_tag %}<tr><td>UAM Asset Tag</td><td><b>{{ asset._bridge_uam_asset_tag }}</b></td></tr>{% endif %}
-      <tr><td>S/N</td><td>{{ asset.serial or '—' }}</td></tr>
-      {% if match_fields is not none %}<tr><td>Dopasowano po:</td><td>{{ match_fields }}</td></tr>{% endif %}
+    <table class="asset-table" cellspacing="0" cellpadding="0">
+      <tr>
+        {% if asset_images_enabled and asset.image %}<td class="asset-image-cell"><img class="asset-image" src="{{ url_for('terminal_image') }}?t={{ terminal_id }}&amp;asset={{ asset.id }}&amp;v=74" width="78" height="72" alt="Zdjęcie sprzętu"></td>{% endif %}
+        <td class="asset-text">
+          {% if asset.category and asset.category.name %}
+            <div class="asset-category" title="{{ asset.category.name|e }}">{{ asset.category.name|truncate(60, true, '…') }}</div>
+          {% elif asset.model and asset.model.category and asset.model.category.name %}
+            <div class="asset-category" title="{{ asset.model.category.name|e }}">{{ asset.model.category.name|truncate(60, true, '…') }}</div>
+          {% endif %}
+          <div class="asset-model{% if not asset.model %} missing{% endif %}" title="{{ asset_model_label(asset)|e }}">{{ asset_model_label(asset)|truncate(60, true, '…') }}</div>
+          <div class="asset-tag"><b>{{ asset.asset_tag or asset.id }}</b></div>
+          {% if asset._bridge_uam_asset_tag %}<div class="asset-line"><span>UAM Asset Tag</span> <b>{{ asset._bridge_uam_asset_tag }}</b></div>{% endif %}
+          <div class="asset-line"><span>S/N</span> {{ asset.serial or '—' }}</div>
+          {% if asset.name %}<div class="asset-line"><span>Nazwa:</span> {{ asset.name }}</div>{% endif %}
+          {% if match_fields is not none %}<div class="asset-line"><span>Dopasowano po:</span> {{ match_fields }}</div>{% endif %}
+        </td>
+      </tr>
     </table>
   {%- endmacro %}
   <div id="terminal-screen-guard" class="terminal-screen-guard">
@@ -47,13 +51,17 @@
   </div>
   <table class="header-table" cellspacing="0" cellpadding="0">
     <tr>
-      <td class="header-title"><b>{{ terminal_title|upper }}</b></td>
+      <td class="header-title"><b>{% if not terminal.is_paired or terminal.operation_mode == 'setup' %}{{ terminal_title|upper }}{% elif terminal.operation_mode == 'checkin' %}{% if terminal.batch_mode %}Masowy zwrot{% else %}Zwrot{% endif %}{% else %}{% if terminal.batch_mode %}Masowe wydanie{% else %}Wydanie{% endif %}{% endif %}</b></td>
+      {% if terminal.is_paired and terminal.operation_mode != 'setup' and terminal.batch_mode %}<td class="header-count"><b>{{ batch_items|length }} szt.</b></td>{% endif %}
       {% if not terminal.is_paired %}<td class="header-language-cell"><div class="terminal-language-switch"><a{% if app_language == 'pl' %} class="active"{% endif %} href="{{ url_for('set_language', language='pl', next=url_for('terminal', t=terminal_id)) }}">PL</a><a{% if app_language == 'en' %} class="active"{% endif %} href="{{ url_for('set_language', language='en', next=url_for('terminal', t=terminal_id)) }}">EN</a></div></td>{% endif %}
     </tr>
   </table>
 
   {% if terminal.is_paired and terminal.operation_mode != 'setup' and result and message %}
-    <div class="message-slot"><div class="message {{ result|e }}">{{ message }}{% if message_count %}<span class="message-count">{{ message_count }} szt.</span>{% endif %}</div></div>
+    {# The first word of a success becomes a headline that is readable at a glance. #}
+    {% set headline = message.split(' ')[0] %}
+    {% if result == 'success' and headline in ('Przypisano', 'Przyjęto', 'Dodano', 'Usunięto', 'Zakończono') %}{% set details = message[headline|length + 1:] %}{% else %}{% set headline = message %}{% set details = '' %}{% endif %}
+    <div class="message {{ result|e }}"><b{% if headline|length > 60 %} class="message-long"{% endif %}>{{ headline }}</b>{% if details or message_count %}<span>{{ details }}{% if message_count %} {{ message_count }} szt.{% endif %}</span>{% endif %}</div>
   {% endif %}
 
   {% if not terminal.is_paired %}
@@ -82,99 +90,125 @@
     </form>
   {% elif pending %}
     {% set asset = pending.asset %}
-    <div class="target-box">
-      {% if terminal.operation_mode == 'checkin' %}
-        {% set assigned = asset.assigned_to %}
-        <div class="label">AKTUALNIE PRZYPISANO</div>
-        <b>{{ assigned.name or assigned.username or assigned.email or assigned.id }}</b>
-        {% if assigned.email %}<span>{{ assigned.email }}</span>{% endif %}
-        <span class="target-status">Po zwrocie: {{ asset._bridge_status_name }}</span>
-      {% else %}
-        <div class="label">ODBIORCA</div>
-        <b>{{ terminal.target_name }}</b>
-      {% endif %}
+    {% if terminal.operation_mode == 'checkin' %}
+    {% set assigned = asset.assigned_to %}
+    <div class="who">
+      <span class="who-label">Aktualnie przypisano</span>
+      <b>{{ assigned.name or assigned.username or assigned.email or assigned.id }}</b>
+      {% if assigned.email %}<span>{{ assigned.email }}</span>{% endif %}
+      <span class="who-status">Po zwrocie: {{ asset._bridge_status_name }}</span>
     </div>
-    <div class="panel">
-      <div class="label">POTWIERDŹ SPRZĘT</div>
-      {{ asset_summary(asset, pending.match_fields) }}
-      <form id="primary-form" method="post" action="{{ url_for('terminal_confirm') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-        <input id="primary" class="button confirm" type="submit" value="{% if terminal.operation_mode == 'checkin' %}PRZYJMIJ{% else %}PRZYPISZ{% endif %}" autofocus>
-      </form>
-      <form id="cancel-form" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-        <input class="button cancel" type="submit" value="ANULUJ">
-      </form>
-      <div class="key-hint">Zielony zatwierdza, czerwony anuluje.</div>
+    {% else %}
+    <div class="who">
+      <span class="who-label">Odbiorca</span>
+      <b>{{ terminal.target_name }}</b>
+      {% if terminal.target_email %}<span>{{ terminal.target_email }}</span>{% endif %}
     </div>
+    {% endif %}
+    <div class="block">{{ asset_summary(asset, pending.match_fields) }}</div>
+    <table class="two-buttons" cellspacing="0" cellpadding="0">
+      <tr>
+        <td>
+          <form id="primary-form" method="post" action="{{ url_for('terminal_confirm') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input id="primary" class="button half confirm" type="submit" value="{% if terminal.operation_mode == 'checkin' %}PRZYJMIJ{% else %}PRZYPISZ{% endif %}" autofocus>
+          </form>
+        </td>
+        <td class="button-gap"></td>
+        <td>
+          <form id="cancel-form" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input class="button half cancel" type="submit" value="ANULUJ">
+          </form>
+        </td>
+      </tr>
+    </table>
+    <div class="key-hint">Zielony zatwierdza, czerwony anuluje.</div>
   {% elif batch_remove_item %}
     {% set asset = batch_remove_item.asset %}
-    <div class="panel batch-remove-confirm">
-      <div class="label">USUNĄĆ Z LISTY?</div>
-      {{ asset_summary(asset) }}
-      <form id="primary-form" method="post" action="{{ url_for('terminal_remove_batch_item') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-        <input type="hidden" name="asset_id" value="{{ asset.id }}">
-        <input id="primary" class="button confirm" type="submit" value="USUŃ Z LISTY" autofocus>
-      </form>
-      <form id="cancel-form" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-        <input class="button cancel" type="submit" value="ANULUJ">
-      </form>
-      <div class="key-hint">Zielony usuwa, czerwony anuluje.</div>
-    </div>
+    <div class="who who-question"><b>Usunąć z listy?</b></div>
+    <div class="block">{{ asset_summary(asset) }}</div>
+    <table class="two-buttons" cellspacing="0" cellpadding="0">
+      <tr>
+        <td>
+          <form id="primary-form" method="post" action="{{ url_for('terminal_remove_batch_item') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input type="hidden" name="asset_id" value="{{ asset.id }}">
+            <input id="primary" class="button half confirm" type="submit" value="USUŃ" autofocus>
+          </form>
+        </td>
+        <td class="button-gap"></td>
+        <td>
+          <form id="cancel-form" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input class="button half cancel" type="submit" value="ANULUJ">
+          </form>
+        </td>
+      </tr>
+    </table>
+    <div class="key-hint">Zielony usuwa, czerwony anuluje.</div>
   {% else %}
-    <div class="target-box{% if terminal.batch_mode %} batch-target{% endif %}">
-      {% if terminal.operation_mode == 'checkin' %}
-        <div class="label">{% if terminal.batch_mode %}MASOWY ZWROT{% else %}TRYB ZWROTU{% endif %}</div>
-        <b>{% if terminal.return_choice == 'service' %}Oczekujące{% else %}Gotowy do wydania{% endif %}</b>
-        {% if terminal.return_choice == 'service' %}<span>Uwagi: Wymaga serwisu</span>{% endif %}
-      {% else %}
-        <div class="label">{% if terminal.batch_mode %}MASOWE WYDANIE · ODBIORCA{% else %}ODBIORCA{% endif %}</div>
-        <b>{{ terminal.target_name }}</b>
-        <span>{{ terminal.target_email }}</span>
-      {% endif %}
+    {% if terminal.operation_mode == 'checkin' %}
+    <div class="who">
+      <span class="who-label">Status po przyjęciu</span>
+      <b>{% if terminal.return_choice == 'service' %}Oczekujące{% else %}Gotowy do wydania{% endif %}</b>
+      {% if terminal.return_choice == 'service' %}<span>Uwagi: Wymaga serwisu</span>{% endif %}
     </div>
-    <div class="panel scan-panel{% if terminal.batch_mode %} batch-scan-panel{% endif %}">
+    {% else %}
+    <div class="who">
+      <span class="who-label">Odbiorca</span>
+      <b>{{ terminal.target_name }}</b>
+      {% if terminal.target_email %}<span>{{ terminal.target_email }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="block">
       <div class="label">{% if terminal.operation_mode == 'checkin' %}ZESKANUJ ZWRACANY SPRZĘT{% else %}ZESKANUJ SPRZĘT{% endif %}</div>
       <form id="primary-form" method="post" action="{{ url_for('terminal_scan') }}?t={{ terminal_id }}&amp;field={{ scan_field_name }}" autocomplete="off" onsubmit="return prepareScanSubmit()">
-        <input id="{{ scan_field_name }}" class="scan-input" type="text" name="{{ scan_field_name }}" value="" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus onblur="schedulePrimaryFocus()" onkeydown="return handleScanEnter(event)" onkeypress="return handleScanEnter(event)" onkeyup="return handleScanEnter(event)">
-        <input class="button scan-button" type="submit" value="OK" onclick="return authorizeScanButton()">
+        {% if terminal.batch_mode %}
+        <table class="scan-row" cellspacing="0" cellpadding="0"><tr>
+          <td class="scan-row-field"><input id="{{ scan_field_name }}" class="scan-input scan-beside" type="text" name="{{ scan_field_name }}" value="" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus onblur="schedulePrimaryFocus()" onkeydown="return handleScanEnter(event)" onkeypress="return handleScanEnter(event)" onkeyup="return handleScanEnter(event)"></td>
+          <td><input class="button scan-button scan-ok" type="submit" value="OK" onclick="return authorizeScanButton()"></td>
+        </tr></table>
+        {% else %}
+        <input id="{{ scan_field_name }}" class="scan-input scan-wide" type="text" name="{{ scan_field_name }}" value="" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus onblur="schedulePrimaryFocus()" onkeydown="return handleScanEnter(event)" onkeypress="return handleScanEnter(event)" onkeyup="return handleScanEnter(event)">
+        <input class="button scan-button wide" type="submit" value="OK" onclick="return authorizeScanButton()">
+        {% endif %}
       </form>
     </div>
 
     {% if terminal.batch_mode %}
-      <div class="panel batch-panel">
-        <table class="batch-heading" cellspacing="0" cellpadding="0"><tr><td>LISTA</td><td><b>{{ batch_items|length }} szt.</b></td></tr></table>
-        {% if batch_items %}
-          <div class="batch-list">
-            {% for item in batch_items %}
-              {% set asset = item.asset %}
-              {% set batch_label = asset_model_label(asset) %}
+      {% if batch_items %}
+        <div class="block">
+          <form id="batch-confirm-form" method="post" action="{{ url_for('terminal_confirm_batch') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+            <input class="button confirm wide" type="submit" value="ZATWIERDŹ LISTĘ ({{ batch_items|length }} SZT.)">
+          </form>
+        </div>
+        <div class="batch-list">
+          {% for item in batch_items|reverse %}
+            {% set asset = item.asset %}
+            {% set batch_label = asset_model_label(asset) %}
               <div id="batch-row-{{ loop.index }}" class="batch-row batch-hold-row" unselectable="on" onmousedown="return startBatchHold(event, {{ asset.id }}, 'batch-row-{{ loop.index }}', 'batch-hold-fill-{{ loop.index }}')" onmouseup="return finishBatchHold(event)" onmouseleave="cancelBatchHold(false)" onclick="return finishBatchRowClick(event)" oncontextmenu="return blockTerminalContextMenu(event, {{ asset.id }})" onselectstart="return blockBatchSelection(event)">
-                <b>{{ asset.asset_tag or asset.id }}</b>
-                <span title="{{ batch_label|e }}">{{ batch_label|truncate(60, true, '…') }}</span>
-                {% if terminal.operation_mode == 'checkin' and asset.assigned_to %}<small>{{ asset.assigned_to.name or asset.assigned_to.email or asset.assigned_to.id }}</small>{% endif %}
+                <table class="batch-row-table" cellspacing="0" cellpadding="0"><tr>
+                  <td class="batch-row-text">
+                    <b>{{ asset.asset_tag or asset.id }}</b>
+                    <span title="{{ batch_label|e }}">{{ batch_label|truncate(60, true, '…') }}</span>
+                    {% if terminal.operation_mode == 'checkin' and asset.assigned_to %}<small>{{ asset.assigned_to.name or asset.assigned_to.email or asset.assigned_to.id }}</small>{% endif %}
+                  </td>
+                  <td class="batch-row-action"><a class="batch-remove-choice-button" href="#" unselectable="on" onmousedown="return stopBatchRemoveChoiceEvent(event)" onmouseup="return stopBatchRemoveChoiceEvent(event)" onclick="return chooseBatchRemove(event, {{ asset.id }})">USUŃ</a></td>
+                </tr></table>
                 <i class="batch-hold-track"><i id="batch-hold-fill-{{ loop.index }}" class="batch-hold-fill"></i></i>
-                <div class="batch-remove-choice">
-                  <a class="batch-remove-choice-button" href="#" unselectable="on" onmousedown="return stopBatchRemoveChoiceEvent(event)" onmouseup="return stopBatchRemoveChoiceEvent(event)" onclick="return chooseBatchRemove(event, {{ asset.id }})">WYBIERZ DO USUNIĘCIA</a>
-                </div>
               </div>
-            {% endfor %}
-          </div>
+          {% endfor %}
+        </div>
           <form id="batch-remove-review-form" class="hidden-form" method="post" action="{{ url_for('terminal_review_batch_remove') }}?t={{ terminal_id }}">
             <input id="batch-remove-asset-id" type="hidden" name="asset_id" value="">
           </form>
-          <form id="batch-confirm-form" method="post" action="{{ url_for('terminal_confirm_batch') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-            <input class="button confirm batch-confirm-button" type="submit" value="ZATWIERDŹ LISTĘ ({{ batch_items|length }} SZT.)">
-          </form>
-          <form id="cancel-form" method="post" action="{{ url_for('terminal_clear_batch') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
-            <input class="button cancel" type="submit" value="WYCZYŚĆ LISTĘ">
-          </form>
-        {% else %}
-          <p class="muted batch-empty">Skanuj kolejne urządzenia. Zatwierdzenie pojawi się po dodaniu pierwszego.</p>
-        {% endif %}
-      </div>
+        <form id="cancel-form" class="session-form" method="post" action="{{ url_for('terminal_clear_batch') }}?t={{ terminal_id }}" onsubmit="return prepareTerminalSubmit()">
+          <input class="button small clear" type="submit" value="WYCZYŚĆ LISTĘ">
+        </form>
+      {% else %}
+        <p class="muted batch-empty">Skanuj kolejne urządzenia. Zatwierdzenie pojawi się po dodaniu pierwszego.</p>
+      {% endif %}
     {% endif %}
 
     <form class="session-form" method="post" action="{{ url_for('terminal_unpair') }}?t={{ terminal_id }}">
-      <input class="button change" type="submit" value="ZAKOŃCZ SESJĘ">
+      <input class="button small change" type="submit" value="ZAKOŃCZ SESJĘ">
     </form>
   {% endif %}
 
@@ -229,18 +263,6 @@
         var item = getPrimaryItem();
         if (item && item.type == 'text') { focusPrimary(); }
       }, 0);
-    }
-
-    function alignAssetCategory() {
-      var item = document.getElementById('asset-category-anchor');
-      var current = item;
-      var top = 0;
-      if (!item) { return; }
-      while (current) {
-        top += current.offsetTop || 0;
-        current = current.offsetParent;
-      }
-      window.scrollTo(0, Math.max(0, top - 5));
     }
 
     function scanHasValue() {
@@ -652,10 +674,7 @@
       document.oncontextmenu = blockTerminalContextMenu;
       window.onfocus = schedulePrimaryFocus;
       focusPrimary();
-      window.setTimeout(function() {
-        focusPrimary();
-        alignAssetCategory();
-      }, 100);
+      window.setTimeout(focusPrimary, 100);
       scheduleTerminalPoll(500);
     }
   </script>

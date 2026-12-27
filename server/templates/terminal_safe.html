@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=320, initial-scale=1.0">
   <title>{{ app_name }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal_safe.css', v='78') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal_safe.css', v='79') }}">
   {#- Text on configured colours must stay readable on the terminal as well. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
@@ -22,11 +22,14 @@
 </head>
 <body>
   <table class="safe-header" cellspacing="0" cellpadding="0">
-    <tr><td class="safe-header-title"><b>{{ terminal_title|upper }}</b></td>{% if not terminal.is_paired %}<td class="safe-header-language"><div class="safe-language-switch"><a{% if app_language == 'pl' %} class="active"{% endif %} href="{{ url_for('set_language', language='pl', next=url_for('terminal', t=terminal_id)) }}">PL</a><a{% if app_language == 'en' %} class="active"{% endif %} href="{{ url_for('set_language', language='en', next=url_for('terminal', t=terminal_id)) }}">EN</a></div></td>{% endif %}</tr>
+    <tr><td class="safe-header-title"><b>{% if not terminal.is_paired or terminal.operation_mode == 'setup' %}{{ terminal_title|upper }}{% elif terminal.operation_mode == 'checkin' %}{% if terminal.batch_mode %}Masowy zwrot{% else %}Zwrot{% endif %}{% else %}{% if terminal.batch_mode %}Masowe wydanie{% else %}Wydanie{% endif %}{% endif %}</b></td>{% if terminal.is_paired and terminal.operation_mode != 'setup' and terminal.batch_mode %}<td class="safe-header-count"><b>{{ batch_items|length }} szt.</b></td>{% endif %}{% if not terminal.is_paired %}<td class="safe-header-language"><div class="safe-language-switch"><a{% if app_language == 'pl' %} class="active"{% endif %} href="{{ url_for('set_language', language='pl', next=url_for('terminal', t=terminal_id)) }}">PL</a><a{% if app_language == 'en' %} class="active"{% endif %} href="{{ url_for('set_language', language='en', next=url_for('terminal', t=terminal_id)) }}">EN</a></div></td>{% endif %}</tr>
   </table>
 
   {% if terminal.is_paired and terminal.operation_mode != 'setup' and result and message %}
-    <div class="safe-message {{ result|e }}">{{ message }}{% if message_count %}<span class="message-count">{{ message_count }} szt.</span>{% endif %}</div>
+    {# The first word of a success becomes a headline that is readable at a glance. #}
+    {% set headline = message.split(' ')[0] %}
+    {% if result == 'success' and headline in ('Przypisano', 'Przyjęto', 'Dodano', 'Usunięto', 'Zakończono') %}{% set details = message[headline|length + 1:] %}{% else %}{% set headline = message %}{% set details = '' %}{% endif %}
+    <div class="safe-message {{ result|e }}"><b{% if headline|length > 60 %} class="message-long"{% endif %}>{{ headline }}</b>{% if details or message_count %}<span>{{ details }}{% if message_count %} {{ message_count }} szt.{% endif %}</span>{% endif %}</div>
   {% endif %}
 
   {% if not terminal.is_paired %}
@@ -63,66 +66,75 @@
     </form>
   {% elif pending %}
     {% set asset = pending.asset %}
-    <div class="safe-target">
-      {% if terminal.operation_mode == 'checkin' %}
-        {% set assigned = asset.assigned_to %}
-        <div class="safe-label">AKTUALNIE PRZYPISANO</div>
-        <b>{{ assigned.name or assigned.username or assigned.email or assigned.id }}</b>
-        {% if assigned.email %}<span>{{ assigned.email }}</span>{% endif %}
-        <span>Po zwrocie: {{ asset._bridge_status_name }}</span>
-      {% else %}
-        <div class="safe-label">ODBIORCA</div>
-        <b>{{ terminal.target_name }}</b>
-      {% endif %}
+    {% if terminal.operation_mode == 'checkin' %}
+    {% set assigned = asset.assigned_to %}
+    <div class="safe-who">
+      <span>Aktualnie przypisano</span>
+      <b>{{ assigned.name or assigned.username or assigned.email or assigned.id }}</b>
+      {% if assigned.email %}<span>{{ assigned.email }}</span>{% endif %}
+      <span>Po zwrocie: {{ asset._bridge_status_name }}</span>
     </div>
-    <div class="safe-panel">
-      <div class="safe-label">POTWIERDŹ SPRZĘT</div>
+    {% else %}
+    <div class="safe-who">
+      <span>Odbiorca</span>
+      <b>{{ terminal.target_name }}</b>
+      {% if terminal.target_email %}<span>{{ terminal.target_email }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="safe-block">
       {% if asset.category and asset.category.name %}
-        <div class="safe-category">{{ asset.category.name }}</div>
+        <div class="safe-line">{{ asset.category.name }}</div>
       {% elif asset.model and asset.model.category and asset.model.category.name %}
-        <div class="safe-category">{{ asset.model.category.name }}</div>
+        <div class="safe-line">{{ asset.model.category.name }}</div>
       {% endif %}
       <div class="safe-model">{{ asset_model_label(asset) }}</div>
-      {% if asset.name %}<div class="safe-name">Nazwa: {{ asset.name }}</div>{% endif %}
-      <table class="safe-details" cellspacing="0" cellpadding="0">
-        <tr><td class="safe-key">Asset Tag</td><td><b>{{ asset.asset_tag or asset.id }}</b></td></tr>
-        {% if asset._bridge_uam_asset_tag %}<tr><td class="safe-key">UAM Asset Tag</td><td><b>{{ asset._bridge_uam_asset_tag }}</b></td></tr>{% endif %}
-        <tr><td class="safe-key">S/N</td><td>{{ asset.serial or '—' }}</td></tr>
-        <tr><td class="safe-key">Dopasowano po:</td><td>{{ pending.match_fields }}</td></tr>
-      </table>
-      <form class="safe-center" method="post" action="{{ url_for('terminal_confirm') }}?t={{ terminal_id }}">
-        <input class="safe-button safe-green" type="submit" value="{% if terminal.operation_mode == 'checkin' %}PRZYJMIJ{% else %}PRZYPISZ{% endif %}" autofocus>
-      </form>
-      <form class="safe-center" method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}">
-        <input class="safe-button safe-red" type="submit" value="ANULUJ">
-      </form>
-      <div class="safe-hint">Enter zatwierdza aktywny przycisk.</div>
+      <div class="safe-tag"><b>{{ asset.asset_tag or asset.id }}</b></div>
+      {% if asset._bridge_uam_asset_tag %}<div class="safe-line">UAM Asset Tag <b>{{ asset._bridge_uam_asset_tag }}</b></div>{% endif %}
+      <div class="safe-line">S/N {{ asset.serial or '—' }}</div>
+      {% if asset.name %}<div class="safe-line">Nazwa: {{ asset.name }}</div>{% endif %}
+      <div class="safe-line">Dopasowano po: {{ pending.match_fields }}</div>
     </div>
+    <table class="safe-two" cellspacing="0" cellpadding="0"><tr>
+      <td><form method="post" action="{{ url_for('terminal_confirm') }}?t={{ terminal_id }}">
+        <input class="safe-button safe-half safe-green" type="submit" value="{% if terminal.operation_mode == 'checkin' %}PRZYJMIJ{% else %}PRZYPISZ{% endif %}" autofocus>
+      </form></td>
+      <td class="safe-gap"></td>
+      <td><form method="post" action="{{ url_for('terminal_cancel') }}?t={{ terminal_id }}">
+        <input class="safe-button safe-half safe-red" type="submit" value="ANULUJ">
+      </form></td>
+    </tr></table>
+    <div class="safe-hint">Enter zatwierdza aktywny przycisk.</div>
   {% else %}
-    <div class="safe-target">
-      {% if terminal.operation_mode == 'checkin' %}
-        <div class="safe-label">{% if terminal.batch_mode %}MASOWY ZWROT{% else %}TRYB ZWROTU{% endif %}</div>
-        <b>{% if terminal.return_choice == 'service' %}Oczekujące{% else %}Gotowy do wydania{% endif %}</b>
-        {% if terminal.return_choice == 'service' %}<span>Uwagi: Wymaga serwisu</span>{% endif %}
-      {% else %}
-        <div class="safe-label">{% if terminal.batch_mode %}MASOWE WYDANIE · ODBIORCA{% else %}ODBIORCA{% endif %}</div>
-        <b>{{ terminal.target_name }}</b>
-        <span>{{ terminal.target_email }}</span>
-      {% endif %}
+    {% if terminal.operation_mode == 'checkin' %}
+    <div class="safe-who">
+      <span>Status po przyjęciu</span>
+      <b>{% if terminal.return_choice == 'service' %}Oczekujące{% else %}Gotowy do wydania{% endif %}</b>
+      {% if terminal.return_choice == 'service' %}<span>Uwagi: Wymaga serwisu</span>{% endif %}
     </div>
-    <div class="safe-panel safe-center">
+    {% else %}
+    <div class="safe-who">
+      <span>Odbiorca</span>
+      <b>{{ terminal.target_name }}</b>
+      {% if terminal.target_email %}<span>{{ terminal.target_email }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="safe-block">
       <div class="safe-label">{% if terminal.operation_mode == 'checkin' %}ZESKANUJ ZWRACANY SPRZĘT{% else %}ZESKANUJ SPRZĘT{% endif %}</div>
       <form method="post" action="{{ url_for('terminal_scan') }}?t={{ terminal_id }}&amp;field={{ scan_field_name }}" autocomplete="off">
-        <input id="{{ scan_field_name }}" class="safe-input" type="text" name="{{ scan_field_name }}" value="" size="18" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus>
-        <input class="safe-button safe-orange" type="submit" value="OK">
+        <input id="{{ scan_field_name }}" class="safe-input safe-wide-input" type="text" name="{{ scan_field_name }}" value="" size="18" maxlength="2048" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" autofocus>
+        <input class="safe-button safe-wide safe-orange" type="submit" value="OK">
       </form>
     </div>
 
     {% if terminal.batch_mode %}
-      <div class="safe-panel">
-        <table class="safe-batch-heading" cellspacing="0" cellpadding="0"><tr><td>LISTA</td><td class="safe-count"><b>{{ batch_items|length }} szt.</b></td></tr></table>
-        {% if batch_items %}
-          {% for item in batch_items %}
+      {% if batch_items %}
+        <div class="safe-block">
+          <form method="post" action="{{ url_for('terminal_confirm_batch') }}?t={{ terminal_id }}">
+            <input class="safe-button safe-wide safe-green" type="submit" value="ZATWIERDŹ LISTĘ ({{ batch_items|length }} SZT.)">
+          </form>
+        </div>
+        <div class="safe-block">
+          {% for item in batch_items|reverse %}
             {% set asset = item.asset %}
             <div class="safe-batch-row">
               <b>{{ asset.asset_tag or asset.id }}</b>
@@ -130,16 +142,13 @@
               {% if terminal.operation_mode == 'checkin' and asset.assigned_to %}<span>{{ asset.assigned_to.name or asset.assigned_to.email or asset.assigned_to.id }}</span>{% endif %}
             </div>
           {% endfor %}
-          <form class="safe-center" method="post" action="{{ url_for('terminal_confirm_batch') }}?t={{ terminal_id }}">
-            <input class="safe-button safe-green safe-batch-confirm" type="submit" value="ZATWIERDŹ LISTĘ ({{ batch_items|length }} SZT.)">
-          </form>
-          <form class="safe-center" method="post" action="{{ url_for('terminal_clear_batch') }}?t={{ terminal_id }}">
-            <input class="safe-button safe-red" type="submit" value="WYCZYŚĆ LISTĘ">
-          </form>
-        {% else %}
-          <div class="safe-muted">Skanuj kolejne urządzenia. Zatwierdzenie pojawi się po dodaniu pierwszego.</div>
-        {% endif %}
-      </div>
+        </div>
+        <form class="safe-center" method="post" action="{{ url_for('terminal_clear_batch') }}?t={{ terminal_id }}">
+          <input class="safe-small-button safe-clear" type="submit" value="WYCZYŚĆ LISTĘ">
+        </form>
+      {% else %}
+        <div class="safe-muted">Skanuj kolejne urządzenia. Zatwierdzenie pojawi się po dodaniu pierwszego.</div>
+      {% endif %}
     {% endif %}
 
     <form class="safe-center safe-refresh-form" method="get" action="{{ url_for('terminal') }}">
@@ -147,7 +156,7 @@
       <input class="safe-small-button" type="submit" value="ODŚWIEŻ TRYB">
     </form>
     <form class="safe-center" method="post" action="{{ url_for('terminal_unpair') }}?t={{ terminal_id }}">
-      <input class="safe-button safe-white" type="submit" value="ZAKOŃCZ SESJĘ">
+      <input class="safe-small-button" type="submit" value="ZAKOŃCZ SESJĘ">
     </form>
   {% endif %}
 

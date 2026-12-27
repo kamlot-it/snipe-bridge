@@ -486,7 +486,7 @@ def test_full_terminal_scan_resolves_hardware_url_segment(client, app):
     assert qr_session.urls == ["https://configured.example/api/v1/hardware/64"]
     assert store.get_pending(terminal_id)["asset"]["id"] == 64
     confirmation = client.get(response.headers["Location"]).get_data(as_text=True)
-    assert "CONFIRM ASSET" in confirmation
+    assert 'id="primary" class="button half confirm" type="submit" value="CHECK OUT"' in confirmation
     assert "IT-0064" in confirmation
 
 
@@ -1236,3 +1236,42 @@ def test_terminal_header_text_contrasts_with_the_configured_color(
         page = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
         rule = re.search(rf"\.{selector} {{[^}}]*}}", page).group(0)
         assert f"color: {text}; background-color: {header};" in rule
+
+
+def test_terminal_list_starts_with_the_newest_asset_and_the_confirmation(app):
+    store = app.extensions["store"]
+    for safe_mode in (False, True):
+        app.config["TERMINAL_SAFE_MODE"] = safe_mode
+        for language, confirm in (("en", "CONFIRM LIST (2 ITEMS)"), ("pl", "ZATWIERDŹ LISTĘ (2 SZT.)")):
+            web = app.test_client()
+            terminal = store.create_terminal()
+            terminal_id = terminal["terminal_id"]
+            store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", language)
+            store.reconfigure_terminal_checkout(
+                terminal_id, 7, "Recipient", "r@example.org", "Operator", batch_mode=True
+            )
+            for number in (1, 2):
+                store.add_batch_item(
+                    terminal_id, {"asset": {"id": number, "asset_tag": f"TAG-{number}"}}
+                )
+            web.set_cookie(
+                "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+            )
+            page = web.get(f"/terminal?t={terminal_id}").get_data(as_text=True)
+            assert page.index(confirm) < page.index("TAG-2") < page.index("TAG-1")
+
+
+def test_terminal_result_headline_is_localized(app):
+    store = app.extensions["store"]
+    for language, headline in (("en", "Checked out"), ("pl", "Przypisano")):
+        web = app.test_client()
+        terminal = store.create_terminal()
+        terminal_id = terminal["terminal_id"]
+        store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", language)
+        store.reconfigure_terminal_checkout(terminal_id, 7, "Recipient", "", "Operator")
+        web.set_cookie(
+            "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+        )
+        query = {"t": terminal_id, "result": "success", "msg": "Przypisano Dell 5440."}
+        page = web.get("/terminal", query_string=query).get_data(as_text=True)
+        assert f"<b>{headline}</b><span>Dell 5440." in page

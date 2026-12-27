@@ -76,7 +76,7 @@ Scan each item once. A duplicate scan displays a warning and does not create a s
 Before final confirmation:
 
 - review the item count and every asset;
-- use **Select for removal** on the relevant list entry when an item was added by mistake;
+- use **Remove** on the relevant list entry when an item was added by mistake;
 - verify the removal screen, then confirm with green or cancel with red;
 - choose **Confirm list** only when the batch is complete.
 

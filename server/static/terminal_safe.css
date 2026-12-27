@@ -39,9 +39,7 @@ body {
 .safe-header-title { width: 259px; overflow: hidden; }
 .safe-header-language { width: 49px; padding-left: 0 !important; text-align: right; }
 
-.safe-panel,
-.safe-target,
-.safe-message {
+.safe-panel {
   width: 294px;
   margin: 5px 6px;
   border: 1px solid #d5d9de;
@@ -51,32 +49,6 @@ body {
   white-space: normal;
   word-wrap: normal;
   word-break: normal;
-}
-
-.safe-target {
-  border-color: #d5d9de;
-  background-color: #eceef1;
-}
-
-.safe-target b,
-.safe-target span {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: normal;
-  word-wrap: normal;
-  word-break: normal;
-}
-
-.safe-target b {
-  font-size: 17px;
-  line-height: 20px;
-}
-
-.safe-target span {
-  color: #4f555c;
-  font-size: 11px;
-  line-height: 14px;
 }
 
 .safe-center {
@@ -214,8 +186,7 @@ form {
   margin-top: 4px;
 }
 
-.safe-inline-message,
-.safe-message {
+.safe-inline-message {
   max-width: 100%;
   overflow: hidden;
   font-size: 11px;
@@ -230,12 +201,6 @@ form {
 .safe-inline-message {
   margin-top: 3px;
   padding: 2px;
-}
-
-.safe-message span {
-  display: block;
-  font-size: 15px;
-  line-height: 18px;
 }
 
 .success {
@@ -284,65 +249,6 @@ form {
   text-align: center;
 }
 
-.safe-category {
-  max-width: 100%;
-  overflow: hidden;
-  color: #5d636b;
-  font-size: 13px;
-  font-weight: bold;
-  line-height: 16px;
-  white-space: normal;
-  word-wrap: normal;
-  word-break: normal;
-}
-
-.safe-model {
-  max-width: 100%;
-  margin: 1px 0 3px;
-  overflow: hidden;
-  font-size: 20px;
-  font-weight: bold;
-  line-height: 23px;
-  white-space: normal;
-  word-wrap: normal;
-  word-break: normal;
-}
-
-.safe-name {
-  max-width: 100%;
-  margin-bottom: 4px;
-  overflow: hidden;
-  color: #5d636b;
-  font-size: 12px;
-  white-space: normal;
-  word-wrap: normal;
-  word-break: normal;
-}
-
-.safe-details {
-  width: 286px;
-  margin-bottom: 4px;
-  border-collapse: collapse;
-  border-top: 1px solid #d5d9de;
-}
-
-.safe-details td {
-  max-width: 100%;
-  border-bottom: 1px solid #e1e4e8;
-  padding: 3px 2px;
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 14px;
-  white-space: normal;
-  word-wrap: normal;
-  word-break: normal;
-}
-
-.safe-details .safe-key {
-  width: 105px;
-  color: #5d636b;
-}
-
 .safe-hint,
 .safe-muted {
   margin-top: 4px;
@@ -350,24 +256,6 @@ form {
   font-size: 10px;
   line-height: 13px;
   text-align: center;
-}
-
-.safe-batch-heading {
-  width: 286px;
-  border-collapse: collapse;
-  border-bottom: 2px solid #d5d9de;
-  color: #5d636b;
-  font-size: 11px;
-  font-weight: bold;
-}
-
-.safe-batch-heading td {
-  padding: 2px;
-}
-
-.safe-batch-heading .safe-count {
-  color: #151515;
-  text-align: right;
 }
 
 .safe-batch-row {
@@ -396,10 +284,6 @@ form {
   line-height: 13px;
 }
 
-.safe-batch-confirm {
-  font-size: 11px;
-}
-
 .safe-footer {
   width: 100%;
   max-width: 100%;
@@ -413,3 +297,28 @@ form {
   word-wrap: normal;
   word-break: normal;
 }
+
+/* Working screens: full-width bands, so that everything needed fits in 320 px. */
+.safe-header-count { text-align: right; }
+.safe-message, .safe-who, .safe-block { width: 304px; border-bottom: 1px solid #d5d9de; padding: 5px 8px 6px; overflow: hidden; background-color: #ffffff; }
+.safe-message { border-bottom: 0; color: #ffffff; background-color: #5d636b; }
+.safe-message b, .safe-message span, .safe-who b, .safe-who span { display: block; width: 304px; overflow: hidden; }
+.safe-message b { font-size: 17px; line-height: 20px; }
+.safe-message span { font-size: 12px; line-height: 15px; }
+.safe-message .message-long { font-size: 13px; line-height: 16px; }
+.safe-message.success { color: #ffffff; background-color: #17704a; }
+.safe-message.error { color: #ffffff; background-color: #b42318; }
+.safe-who { background-color: #eceef1; }
+.safe-who b { font-size: 17px; line-height: 20px; }
+.safe-who span { color: #4f555c; font-size: 11px; line-height: 14px; }
+.safe-model { overflow: hidden; font-size: 17px; font-weight: bold; line-height: 20px; }
+.safe-tag { font-size: 14px; line-height: 17px; }
+.safe-line { overflow: hidden; color: #4f555c; font-size: 11px; line-height: 14px; }
+.safe-wide-input { width: 290px; margin: 0; }
+.safe-wide { width: 304px; margin: 5px 0 0; }
+.safe-block .safe-green { margin-top: 0; }
+.safe-two { width: 304px; margin: 7px 8px 0; border-collapse: collapse; }
+.safe-two td { width: 150px; padding: 0; }
+.safe-two .safe-gap { width: 4px; }
+.safe-half { width: 150px; margin: 0; }
+.safe-clear { color: #a93026; }
