@@ -6,7 +6,7 @@
   <meta name="HandheldFriendly" content="true">
   <meta name="viewport" content="width=320, initial-scale=1.0">
   <title>Diagnostyka terminala</title>
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='90') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='91') }}">
   <style type="text/css">
     html, body { width: 320px; max-width: 320px; margin: 0; padding: 0; overflow-x: hidden; background: #f5f6f7; color: #151515; font-family: Arial, Helvetica, sans-serif; }
     .head { width: 310px; padding: 8px 5px; border-bottom: 3px solid #202124; background: #202124; color: #fff; font-size: 14px; text-align: center; }
@@ -32,12 +32,11 @@
 <body onload="collectDiagnostics()">
   <div id="sample">
   <table id="sample-header" class="header-table sample-header" cellspacing="0" cellpadding="0"><tr><td class="header-title"><b>WZÓR EKRANU</b></td></tr></table>
-  <div id="sample-who" class="who"><span class="who-label">Odbiorca</span><b>Test Test</b><span>test@example.org</span></div>
+  <div id="sample-who" class="who"><b>Test Test</b></div>
   <div id="sample-asset" class="block">
     <table class="asset-table" cellspacing="0" cellpadding="0"><tr>
       <td class="asset-image-cell"><img class="asset-image" src="{{ url_for('static', filename='favicon.png', v='3') }}" width="78" height="72" alt=""></td>
       <td class="asset-text">
-        <div class="asset-category">Test</div>
         <div class="asset-model">Test 5440</div>
         <div class="asset-tag"><b>TEST-00412</b></div>
         <div class="asset-line"><span>S/N</span> SN-00064</div>

@@ -50,8 +50,8 @@ body.pairing-page {
 }
 
 .header-table td { padding: 2px 8px; overflow: hidden; vertical-align: middle; }
-.header-title { font-size: 13px; line-height: 1; white-space: nowrap; }
-.header-count { width: 80px; font-size: 14px; text-align: right; white-space: nowrap; }
+.header-title { font-size: 12px; line-height: 1; white-space: nowrap; }
+.header-count { width: 74px; font-size: 12px; text-align: right; white-space: nowrap; }
 .header-language-cell { width: 49px; padding-left: 0 !important; text-align: right; }
 
 .terminal-loading {
@@ -231,18 +231,22 @@ body.pairing-page {
 .batch-hold-fill { display: block; width: 0; height: 3px; background-color: #FFCD05; font-style: normal; }
 .hidden-form { display: none; }
 
-/* Working screens: full-width bands, so that everything needed fits in 320 px. */
-.message { width: 304px; min-width: 304px; max-width: 304px; padding: 7px 8px 8px; overflow: hidden; color: #fff; background-color: #5d636b; zoom: 1; }
+/* Working screens: full-width bands, so that everything needed fits in 320 px.
+   The MC319Z (IE Mobile, Windows CE) draws text about 1.4 times larger than
+   these sizes and every line about 8 px taller, and it sizes buttons with their
+   border included. Keep few lines above the buttons, and give buttons that
+   share a row no border or padding. */
+.message { width: 304px; min-width: 304px; max-width: 304px; padding: 5px 8px 6px; overflow: hidden; color: #fff; background-color: #5d636b; zoom: 1; }
 .message b, .message span { display: block; width: 304px; max-width: 304px; overflow: hidden; white-space: normal; }
-.message b { font-size: 18px; line-height: 21px; }
-.message span { margin-top: 1px; font-size: 13px; line-height: 16px; }
-.message .message-long { font-size: 14px; line-height: 17px; }
+.message b { font-size: 15px; line-height: 18px; }
+.message span { font-size: 12px; line-height: 14px; }
+.message .message-long { font-size: 12px; line-height: 14px; }
 .message.success { background-color: #17704a; }
 .message.error { background-color: #b42318; }
 .who { width: 304px; min-width: 304px; max-width: 304px; border-bottom: 1px solid #d5d9de; padding: 4px 8px 5px; overflow: hidden; background-color: #eceef1; zoom: 1; }
 .who b, .who span { display: block; width: 304px; max-width: 304px; overflow: hidden; }
-.who b { font-size: 18px; line-height: 21px; }
-.who span { color: #4f555c; font-size: 11px; line-height: 14px; white-space: nowrap; }
+.who b { font-size: 15px; line-height: 18px; }
+.who span { color: #4f555c; font-size: 11px; line-height: 13px; white-space: nowrap; }
 .who .who-status { color: #6b4800; font-weight: bold; }
 .who-question { padding-top: 6px; padding-bottom: 7px; }
 .block { width: 304px; min-width: 304px; max-width: 304px; border-bottom: 1px solid #d5d9de; padding: 6px 8px 7px; overflow: hidden; background-color: #fff; zoom: 1; }
@@ -251,17 +255,17 @@ body.pairing-page {
 .session-form { margin: 7px 8px 0; }
 .block .label { margin-bottom: 3px; font-size: 11px; line-height: 13px; }
 .scan-wide { width: 288px; max-width: 288px; height: 34px; padding: 2px 6px; font-size: 20px; line-height: 28px; }
-.wide { width: 296px; max-width: 296px; height: 38px; min-height: 38px; }
+.wide { width: 304px; max-width: 304px; height: 40px; min-height: 40px; border: 0; padding: 0; font-size: 13px; }
 .block .wide { margin-top: 0; }
 .block .scan-button.wide { margin-top: 5px; }
 .scan-row { width: 304px; table-layout: fixed; border-collapse: collapse; }
 .scan-row-field { width: 242px; }
 .scan-beside { width: 222px; max-width: 222px; height: 34px; margin: 0; padding: 2px 6px; font-size: 20px; line-height: 28px; }
-.scan-ok { width: 54px; max-width: 54px; height: 38px; min-height: 38px; margin: 0; }
-.two-buttons { width: 304px; margin: 7px 8px 0; table-layout: fixed; border-collapse: collapse; }
+.scan-ok { width: 58px; max-width: 58px; height: 42px; min-height: 42px; margin: 0; border: 0; padding: 0; }
+.two-buttons { width: 304px; margin: 6px 8px 0; table-layout: fixed; border-collapse: collapse; }
 .two-buttons td { width: 150px; }
 .two-buttons .button-gap { width: 4px; }
-.half { width: 142px; max-width: 142px; margin: 0; }
+.half { width: 150px; max-width: 150px; height: 46px; min-height: 46px; margin: 0; border: 0; padding: 0; font-size: 14px; }
 .small { width: 296px; max-width: 296px; height: 26px; min-height: 26px; margin: 0; font-size: 12px; }
 .clear { color: #a93026; background-color: #fff; }
 .key-hint { margin-top: 5px; color: #5d636b; font-size: 11px; text-align: center; }
@@ -269,21 +273,20 @@ body.pairing-page {
 .asset-table td { overflow: hidden; vertical-align: top; }
 .asset-image-cell { width: 88px; }
 .asset-image { display: block; width: 78px; height: 72px; border: 1px solid #d5d9de; background-color: #fff; }
-.asset-category { overflow: hidden; color: #5d636b; font-size: 11px; line-height: 13px; }
-.asset-model { margin-bottom: 2px; overflow: hidden; font-size: 17px; font-weight: bold; line-height: 19px; }
-.asset-model.missing { color: #5d636b; font-size: 15px; }
-.asset-tag { font-size: 14px; line-height: 17px; }
-.asset-line { overflow: hidden; font-size: 12px; line-height: 15px; }
+.asset-model { overflow: hidden; font-size: 15px; font-weight: bold; line-height: 17px; }
+.asset-model.missing { color: #5d636b; }
+.asset-tag { font-size: 13px; line-height: 15px; }
+.asset-line { overflow: hidden; font-size: 11px; line-height: 13px; }
 .asset-line span { color: #5d636b; }
 .batch-list { width: 320px; max-width: 320px; overflow: hidden; background-color: #fff; }
 .batch-row { width: 304px; max-width: 304px; border-bottom: 1px solid #e1e4e8; padding: 4px 8px 2px; overflow: hidden; zoom: 1; }
 .batch-row-table { width: 304px; table-layout: fixed; border-collapse: collapse; }
 .batch-row-text { overflow: hidden; vertical-align: middle; }
 .batch-row-text b, .batch-row-text span, .batch-row-text small { display: block; overflow: hidden; }
-.batch-row-text b { font-size: 14px; line-height: 16px; }
-.batch-row-text span { color: #4f555c; font-size: 12px; line-height: 14px; }
+.batch-row-text b { font-size: 13px; line-height: 15px; }
+.batch-row-text span { color: #4f555c; font-size: 11px; line-height: 13px; }
 .batch-row-text small { color: #6b4800; font-size: 11px; line-height: 13px; white-space: nowrap; }
-.batch-row-action { width: 68px; text-align: right; vertical-align: middle; }
+.batch-row-action { width: 78px; text-align: right; vertical-align: middle; }
 .batch-remove-choice-button { display: block; border: 1px solid #868d96; margin: 0; padding: 7px 0; color: #a93026; background-color: #fff; font-size: 11px; font-weight: bold; line-height: 14px; text-align: center; text-decoration: none; }
 .batch-hold-track { display: block; width: 304px; height: 2px; margin-top: 2px; overflow: hidden; background-color: #fff; font-size: 1px; font-style: normal; line-height: 2px; }
 .footer a { color: #5d636b; }

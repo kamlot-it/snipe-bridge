@@ -49,7 +49,7 @@ Wybrany ekran zostanie automatycznie wczytany na sparowanym terminalu.
 Wyszukaj odbiorcę po nazwisku lub adresie e-mail i zaznacz właściwego użytkownika Snipe-IT. Przycisk powtórzy nazwisko, na przykład **Wydaj dla: Jan Kowalski**. Sprawdź je i naciśnij przycisk. Następnie na terminalu:
 
 1. Zeskanuj Asset Tag, numer seryjny, skonfigurowany dodatkowy identyfikator albo QR sprzętu z Snipe-IT.
-2. Sprawdź kategorię, producenta i model, opcjonalną nazwę, Asset Tag, numer seryjny oraz odbiorcę.
+2. Sprawdź odbiorcę, producenta i model, Asset Tag, numer seryjny oraz opcjonalną nazwę.
 3. Naciśnij zielony klawisz albo zielony przycisk potwierdzenia.
 4. Jeżeli to nie ten sprzęt, naciśnij czerwony klawisz albo anuluj.
 

@@ -1315,3 +1315,26 @@ def test_diagnostics_measure_the_real_confirmation_layout(app):
     event = app.extensions["store"].recent_logs(1)[0]
     assert event["action"] == "diagnostic"
     assert "layout=H28 W58" in event["message"]
+
+
+def test_terminal_header_says_whose_assets_are_processed(app):
+    store = app.extensions["store"]
+    for language, single, batch in (
+        ("en", "Checkout for:", "Batch checkout for:"),
+        ("pl", "Wydanie dla:", "Masowe wydanie dla:"),
+    ):
+        for batch_mode, title in ((False, single), (True, batch)):
+            web = app.test_client()
+            terminal = store.create_terminal()
+            terminal_id = terminal["terminal_id"]
+            store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", language)
+            store.reconfigure_terminal_checkout(
+                terminal_id, 7, "Alex Morgan", "", "Operator", batch_mode=batch_mode
+            )
+            web.set_cookie(
+                "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+            )
+            for safe_mode in (False, True):
+                app.config["TERMINAL_SAFE_MODE"] = safe_mode
+                page = web.get(f"/terminal?t={terminal_id}").get_data(as_text=True)
+                assert page.index(f"<b>{title}</b>") < page.index("<b>Alex Morgan</b>")

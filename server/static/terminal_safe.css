@@ -303,23 +303,23 @@ form {
 .safe-message, .safe-who, .safe-block { width: 304px; border-bottom: 1px solid #d5d9de; padding: 5px 8px 6px; overflow: hidden; background-color: #ffffff; }
 .safe-message { border-bottom: 0; color: #ffffff; background-color: #5d636b; }
 .safe-message b, .safe-message span, .safe-who b, .safe-who span { display: block; width: 304px; overflow: hidden; }
-.safe-message b { font-size: 17px; line-height: 20px; }
+.safe-message b { font-size: 15px; line-height: 18px; }
 .safe-message span { font-size: 12px; line-height: 15px; }
 .safe-message .message-long { font-size: 13px; line-height: 16px; }
 .safe-message.success { color: #ffffff; background-color: #17704a; }
 .safe-message.error { color: #ffffff; background-color: #b42318; }
 .safe-who { background-color: #eceef1; }
-.safe-who b { font-size: 17px; line-height: 20px; }
-.safe-who span { color: #4f555c; font-size: 11px; line-height: 14px; }
-.safe-model { overflow: hidden; font-size: 17px; font-weight: bold; line-height: 20px; }
-.safe-tag { font-size: 14px; line-height: 17px; }
-.safe-line { overflow: hidden; color: #4f555c; font-size: 11px; line-height: 14px; }
+.safe-who b { font-size: 15px; line-height: 18px; }
+.safe-who span { color: #4f555c; font-size: 11px; line-height: 13px; }
+.safe-model { overflow: hidden; font-size: 15px; font-weight: bold; line-height: 17px; }
+.safe-tag { font-size: 13px; line-height: 15px; }
+.safe-line { overflow: hidden; color: #4f555c; font-size: 11px; line-height: 13px; }
 .safe-wide-input { width: 290px; margin: 0; }
-.safe-wide { width: 304px; margin: 5px 0 0; }
+.safe-wide { width: 304px; margin: 5px 0 0; border: 0; padding: 0; font-size: 13px; }
 .safe-block .safe-green { margin-top: 0; }
 .safe-two { width: 304px; margin: 7px 8px 0; border-collapse: collapse; }
 .safe-two td { width: 150px; padding: 0; }
 .safe-two .safe-gap { width: 4px; }
-.safe-half { width: 150px; margin: 0; }
+.safe-half { width: 150px; margin: 0; border: 0; padding: 0; font-size: 14px; }
 .safe-clear { color: #a93026; }
 .safe-footer a { color: #5d636b; }

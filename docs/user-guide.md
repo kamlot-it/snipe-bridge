@@ -49,7 +49,7 @@ The selected screen is sent to the paired terminal automatically.
 Search for the recipient by name or e-mail and select the correct Snipe-IT user. The button then repeats the name, for example **Check out to: Alex Morgan**. Check it and press it. Continue on the terminal:
 
 1. Scan an Asset Tag, serial number, configured additional tag, or Snipe-IT asset QR.
-2. Verify the category, manufacturer/model, optional asset name, Asset Tag, serial number, and recipient.
+2. Verify the recipient, manufacturer/model, Asset Tag, serial number, and optional asset name.
 3. Press the green key or the green confirmation button.
 4. Press the red key or cancel button if the item is wrong.
 

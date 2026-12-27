@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=320, initial-scale=1.0">
   <title>{{ app_name }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal_safe.css', v='80') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal_safe.css', v='81') }}">
   {#- Text on configured colours must stay readable on the terminal as well. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
@@ -22,7 +22,7 @@
 </head>
 <body>
   <table class="safe-header" cellspacing="0" cellpadding="0">
-    <tr><td class="safe-header-title"><b>{% if not terminal.is_paired or terminal.operation_mode == 'setup' %}{{ terminal_title|upper }}{% elif terminal.operation_mode == 'checkin' %}{% if terminal.batch_mode %}Masowy zwrot{% else %}Zwrot{% endif %}{% else %}{% if terminal.batch_mode %}Masowe wydanie{% else %}Wydanie{% endif %}{% endif %}</b></td>{% if terminal.is_paired and terminal.operation_mode != 'setup' and terminal.batch_mode %}<td class="safe-header-count"><b>{{ batch_items|length }} szt.</b></td>{% endif %}{% if not terminal.is_paired %}<td class="safe-header-language"><div class="safe-language-switch"><a{% if app_language == 'pl' %} class="active"{% endif %} href="{{ url_for('set_language', language='pl', next=url_for('terminal', t=terminal_id)) }}">PL</a><a{% if app_language == 'en' %} class="active"{% endif %} href="{{ url_for('set_language', language='en', next=url_for('terminal', t=terminal_id)) }}">EN</a></div></td>{% endif %}</tr>
+    <tr><td class="safe-header-title"><b>{% if not terminal.is_paired or terminal.operation_mode == 'setup' %}{{ terminal_title|upper }}{% elif terminal.operation_mode == 'checkin' %}{% if pending %}Zwrot od:{% elif terminal.batch_mode %}Masowy zwrot{% else %}Zwrot{% endif %}{% elif terminal.batch_mode %}Masowe wydanie dla:{% else %}Wydanie dla:{% endif %}</b></td>{% if terminal.is_paired and terminal.operation_mode != 'setup' and terminal.batch_mode %}<td class="safe-header-count"><b>{{ batch_items|length }} szt.</b></td>{% endif %}{% if not terminal.is_paired %}<td class="safe-header-language"><div class="safe-language-switch"><a{% if app_language == 'pl' %} class="active"{% endif %} href="{{ url_for('set_language', language='pl', next=url_for('terminal', t=terminal_id)) }}">PL</a><a{% if app_language == 'en' %} class="active"{% endif %} href="{{ url_for('set_language', language='en', next=url_for('terminal', t=terminal_id)) }}">EN</a></div></td>{% endif %}</tr>
   </table>
 
   {% if terminal.is_paired and terminal.operation_mode != 'setup' and result and message %}
@@ -69,24 +69,15 @@
     {% if terminal.operation_mode == 'checkin' %}
     {% set assigned = asset.assigned_to %}
     <div class="safe-who">
-      <span>Aktualnie przypisano</span>
       <b>{{ assigned.name or assigned.username or assigned.email or assigned.id }}</b>
-      {% if assigned.email %}<span>{{ assigned.email }}</span>{% endif %}
       <span>Po zwrocie: {{ asset._bridge_status_name }}</span>
     </div>
     {% else %}
     <div class="safe-who">
-      <span>Odbiorca</span>
       <b>{{ terminal.target_name }}</b>
-      {% if terminal.target_email %}<span>{{ terminal.target_email }}</span>{% endif %}
     </div>
     {% endif %}
     <div class="safe-block">
-      {% if asset.category and asset.category.name %}
-        <div class="safe-line">{{ asset.category.name }}</div>
-      {% elif asset.model and asset.model.category and asset.model.category.name %}
-        <div class="safe-line">{{ asset.model.category.name }}</div>
-      {% endif %}
       <div class="safe-model">{{ asset_model_label(asset) }}</div>
       <div class="safe-tag"><b>{{ asset.asset_tag or asset.id }}</b></div>
       {% if asset._bridge_uam_asset_tag %}<div class="safe-line">UAM Asset Tag <b>{{ asset._bridge_uam_asset_tag }}</b></div>{% endif %}
@@ -113,7 +104,6 @@
     </div>
     {% else %}
     <div class="safe-who">
-      <span>Odbiorca</span>
       <b>{{ terminal.target_name }}</b>
       {% if terminal.target_email %}<span>{{ terminal.target_email }}</span>{% endif %}
     </div>
