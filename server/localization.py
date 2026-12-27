@@ -443,6 +443,16 @@ PHRASES: tuple[tuple[str, str], ...] = (
 )
 
 
+def _replacements(pairs: tuple[tuple[str, str], ...]) -> list[tuple[str, str]]:
+    return sorted(pairs, key=lambda item: len(item[0]), reverse=True)
+
+
+REPLACEMENTS = {
+    "en": _replacements(tuple(PHRASES)),
+    "pl": _replacements(tuple((en, pl) for pl, en in PHRASES)),
+}
+
+
 def localize_html(html: str, language: str) -> str:
     language = language.strip().lower()
     if language not in {"pl", "en"}:
@@ -472,10 +482,12 @@ def localize_html(html: str, language: str) -> str:
             html = html.replace(
                 invariant, f"\ue000P{len(protected) - 1}\ue001"
             )
-    pairs = PHRASES if language == "en" else tuple((en, pl) for pl, en in PHRASES)
-    replacements = sorted(pairs, key=lambda item: len(item[0]), reverse=True)
     tokens: list[tuple[str, str]] = []
-    for index, (source, target) in enumerate(replacements):
+    for index, (source, target) in enumerate(REPLACEMENTS[language]):
+        # A page contains few of the phrases, and a pattern search for each of
+        # them took most of the time of a page, seconds on a slow processor.
+        if source not in html:
+            continue
         token = f"\ue000T{index}\ue001"
         phrase_pattern = re.escape(source)
         if source and source[0].isalnum():
