@@ -80,6 +80,7 @@ Legacy `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAIN`, and 
 | `TERMINAL_IDLE_MINUTES` | `15` | Ends an inactive terminal session; `0` disables idle expiry. |
 | `TERMINAL_COOKIE_SECURE` | `false` | Sends the terminal cookie only over HTTPS. Keep false only when a legacy terminal must use trusted-LAN HTTP. |
 | `TERMINAL_SAFE_MODE` | `false` | Uses the reduced legacy-safe terminal frontend. |
+| `TERMINAL_SEAMLESS_LOADING` | `false` | Replaces the terminal screen in the background instead of opening a new page, so that the browser does not show its bar. Falls back to a normal page load when an update fails. Has no effect in safe mode. |
 | `ASSET_IMAGES_ENABLED` | `true` | Loads available asset/category images. Disable for slow or unstable terminals. |
 | `PAIR_MAX_ATTEMPTS` | `10` | Pairing attempts allowed per rate-limit window. |
 | `PAIR_WINDOW_SECONDS` | `300` | Pairing rate-limit window. |

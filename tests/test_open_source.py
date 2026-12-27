@@ -1338,3 +1338,26 @@ def test_terminal_header_says_whose_assets_are_processed(app):
                 app.config["TERMINAL_SAFE_MODE"] = safe_mode
                 page = web.get(f"/terminal?t={terminal_id}").get_data(as_text=True)
                 assert page.index(f"<b>{title}</b>") < page.index("<b>Alex Morgan</b>")
+
+
+def test_seamless_loading_is_optional_and_never_resends_a_form(client, app):
+    ordinary = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
+    assert "requestScreen" not in ordinary and "form.submit();" in ordinary
+    assert "window.location.replace(reloadUrl)" in ordinary
+
+    app.config["TERMINAL_SEAMLESS_LOADING"] = True
+    page = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
+    assert page.index("<!--screen-start-->") < page.index('id="pair-code"')
+    assert page.index('id="pair-code"') < page.index("<!--screen-end-->")
+    assert page.index("<!--screen-end-->") < page.index("<script")
+    # Every recovery path opens the page with GET instead of repeating the form.
+    assert "form.submit()" not in page
+    recovery = page[page.index("function openTerminalPage") :].split("}", 1)[0]
+    assert "window.location.replace('/terminal?t=" in recovery
+
+    script = page[page.index("<script") : page.index("</script>")]
+    assert not re.search(r"=>|\b(?:let|const|class)\s|`|\.forEach|fetch\(|FormData", script)
+
+    app.config["TERMINAL_SAFE_MODE"] = True
+    safe = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
+    assert "<script" not in safe

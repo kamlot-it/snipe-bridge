@@ -44,6 +44,9 @@
       <a href="{{ url_for('operator_panel') }}">PRZEJDŹ DO PANELU OPERATORA</a>
     </div>
   </div>
+  {% if seamless_loading %}<div id="terminal-loading" class="terminal-loading">Wczytywanie…</div>
+  {% endif %}<div id="terminal-screen">
+  <!--screen-start-->
   <table class="header-table" cellspacing="0" cellpadding="0">
     <tr>
       <td class="header-title"><b>{% if not terminal.is_paired or terminal.operation_mode == 'setup' %}{{ terminal_title|upper }}{% elif terminal.operation_mode == 'checkin' %}{% if pending %}Zwrot od:{% elif terminal.batch_mode %}Masowy zwrot{% else %}Zwrot{% endif %}{% elif terminal.batch_mode %}{% if batch_remove_item %}Masowe wydanie{% else %}Masowe wydanie dla:{% endif %}{% else %}Wydanie dla:{% endif %}</b></td>
@@ -203,6 +206,8 @@
   {% endif %}
 
   <div class="footer">{% if not terminal.is_paired %}<a href="{{ url_for('terminal_diagnostics') }}?t={{ terminal_id }}">v{{ bridge_version }} · Terminal {{ terminal_id[:8] }}</a>{% else %}v{{ bridge_version }} · Terminal {{ terminal_id[:8] }}{% endif %}</div>
+  <!--screen-end-->
+  </div>
   <script type="text/javascript">
     var terminalActionLocked = false;
     var scanSubmitTimer = null;
@@ -351,7 +356,8 @@
         scanSubmitAuthorized = true;
       }
       terminalActionLocked = true;
-      form.submit();
+      {% if seamless_loading %}requestScreen('POST', form.action, formData(form));{% else %}form.submit();{% endif %}
+
       return true;
     }
 
@@ -408,10 +414,138 @@
       scheduleTerminalPoll(0);
     }
 
+    {% if seamless_loading %}
+    /*
+     * Replace the screen without opening a new page, so that the browser does
+     * not show its bar. Everything here must work in IE Mobile 6. When anything
+     * is unexpected, open the terminal page normally. Never send a form again:
+     * the server may already have carried it out.
+     */
+    var screenRequest = null;
+    var screenTimer = null;
+    var screenLoadingTimer = null;
+    var screenUpdates = 0;
+
+    function openTerminalPage() {
+      window.location.replace('{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime());
+    }
+
+    function formData(form) {
+      var parts = [];
+      var index;
+      var field;
+      for (index = 0; index < form.elements.length; index += 1) {
+        field = form.elements[index];
+        if (field.name && (field.type == 'text' || field.type == 'hidden')) {
+          parts[parts.length] = encodeURIComponent(field.name) + '=' + encodeURIComponent(field.value);
+        }
+      }
+      return parts.join('&');
+    }
+
+    function showScreenLoading(visible) {
+      var item = document.getElementById('terminal-loading');
+      if (screenLoadingTimer !== null) { window.clearTimeout(screenLoadingTimer); screenLoadingTimer = null; }
+      if (!item) { return; }
+      if (!visible) { item.style.display = 'none'; return; }
+      screenLoadingTimer = window.setTimeout(function() { item.style.display = 'block'; }, 400);
+    }
+
+    function requestScreen(method, address, data) {
+      var request = makeStatusRequest();
+      if (!request) {
+        openTerminalPage();
+        return;
+      }
+      terminalActionLocked = true;
+      showScreenLoading(true);
+      screenRequest = request;
+      screenTimer = window.setTimeout(function() {
+        if (screenRequest === request) { screenRequest = null; openTerminalPage(); }
+      }, 45000);
+      request.onreadystatechange = function() {
+        if (request.readyState != 4 || screenRequest !== request) { return; }
+        screenRequest = null;
+        window.clearTimeout(screenTimer);
+        /* Leave the handler first: IE frees the request while it still runs. */
+        window.setTimeout(function() {
+          var status = 0;
+          var text = '';
+          try { status = request.status; text = request.responseText || ''; } catch (ignore) {}
+          showScreenLoading(false);
+          if (status != 200 || !replaceScreen(text)) { openTerminalPage(); }
+          request = null;
+        }, 0);
+      };
+      try {
+        request.open(method, address, true);
+        if (method == 'POST') { request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded'); }
+        request.send(data);
+      } catch (error) {
+        screenRequest = null;
+        openTerminalPage();
+      }
+    }
+
+    function replaceScreen(text) {
+      var startMark = '<!--screen-' + 'start-->';
+      var endMark = '<!--screen-' + 'end-->';
+      var signatureMark = 'terminalStatusSignature = "';
+      var start = text.indexOf(startMark);
+      var end = text.indexOf(endMark);
+      var signature = text.indexOf(signatureMark);
+      var screenBox = document.getElementById('terminal-screen');
+      /* A fresh page now and then gives the memory of an old browser back. */
+      screenUpdates += 1;
+      if (!screenBox || start < 0 || end < start || signature < 0 || screenUpdates > 60) { return false; }
+      if (text.indexOf('{{ terminal_id }}') < 0) { return false; }
+      signature += signatureMark.length;
+      if (scanSubmitTimer !== null) { window.clearTimeout(scanSubmitTimer); scanSubmitTimer = null; }
+      cancelBatchHold(false);
+      screenBox.innerHTML = text.substring(start + startMark.length, end);
+      terminalStatusSignature = text.substring(signature, text.indexOf('"', signature));
+      document.body.className = terminalStatusSignature.indexOf('waiting:') == 0 ? 'pairing-page' : '';
+      scanSubmitAuthorized = false;
+      scanStablePasses = 0;
+      scanLastObservedValue = '';
+      terminalActionLocked = false;
+      prepareScreen();
+      window.scrollTo(0, 0);
+      focusPrimary();
+      window.setTimeout(focusPrimary, 100);
+      scheduleTerminalPoll(500);
+      return true;
+    }
+
+    function bindScreenForm(form) {
+      var check = form.onsubmit;
+      form.onsubmit = function() {
+        if (check) {
+          if (check() === false) { return false; }
+        } else if (terminalActionLocked) {
+          return false;
+        }
+        requestScreen('POST', form.action, formData(form));
+        return false;
+      };
+    }
+
+    function prepareScreen() {
+      var forms = document.getElementsByTagName('form');
+      var index;
+      disableTextSuggestions();
+      for (index = 0; index < forms.length; index += 1) { bindScreenForm(forms[index]); }
+    }
+
+    function reloadTerminalDocument() {
+      requestScreen('GET', '{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime(), null);
+    }
+    {% else %}
     function reloadTerminalDocument() {
       var reloadUrl = '{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime();
       window.location.replace(reloadUrl);
     }
+    {% endif %}
 
     function pollTerminalStatus() {
       if (terminalActionLocked || terminalPollInFlight) { return; }
@@ -651,6 +785,8 @@
     function terminalReady() {
       disableTextSuggestions();
       if (guardLargeTerminalScreen()) { return; }
+      {% if seamless_loading %}prepareScreen();{% endif %}
+
       document.onkeydown = handleTerminalKey;
       /*
        * Do not bind hardware actions to keypress. In IE Mobile printable
