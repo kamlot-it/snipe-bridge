@@ -628,6 +628,9 @@ def create_app(
 
     def terminal_redirect(terminal_id: str, **params: str) -> Any:
         query = {"t": terminal_id, **params}
+        if "msg" in query:
+            # The page shows no more, and IE 6 rejects addresses over 2,083 characters.
+            query["msg"] = query["msg"][:240]
         return redirect(f"{url_for('terminal')}?{urlencode(query)}")
 
     def terminal_text_value(expected_name: str) -> str:
@@ -2809,7 +2812,6 @@ def create_app(
             store.touch_terminal(terminal_id)
             failed: list[dict[str, Any]] = []
             successful = 0
-            error_messages: list[str] = []
             for item in items:
                 asset = item.get("asset") or {}
                 action = str(asset.get("_bridge_operation") or "checkout")
@@ -2827,14 +2829,7 @@ def create_app(
                         message=item_message,
                     )
                 except (SnipeError, ValueError, KeyError, TypeError) as exc:
-                    failed.append(item)
-                    asset_label = (
-                        asset.get("asset_tag")
-                        or asset.get("name")
-                        or asset.get("id")
-                    )
-                    item_message = f"{asset_label}: {exc}"
-                    error_messages.append(item_message)
+                    failed.append({**item, "error": str(exc)[:160]})
                     terminal_log(
                         terminal_record,
                         scan_value=item.get("scan_value"),
@@ -2846,10 +2841,13 @@ def create_app(
                         message=str(exc),
                     )
 
-            store.clear_batch_items(terminal_id)
+            # What failed stays on the list with its reason, ready to try again.
+            store.replace_batch_items(terminal_id, failed)
             if failed:
-                details = "; ".join(error_messages)
-                message = f"Wykonano {successful}/{len(items)}. Do ponowienia: {details}"
+                message = (
+                    f"Wykonano: {successful}/{len(items)}. "
+                    "Nieudane pozycje zostały na liście."
+                )
                 return terminal_redirect(terminal_id, result="error", msg=message)
             operation_label = (
                 "masowe wydanie"

@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=320, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>{{ app_name }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='91') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal.css', v='92') }}">
   {#- Text on configured colours must stay readable on the terminal as well. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
@@ -44,9 +44,13 @@
       <a href="{{ url_for('operator_panel') }}">PRZEJDŹ DO PANELU OPERATORA</a>
     </div>
   </div>
-  {% if seamless_loading %}<div id="terminal-loading" class="terminal-loading">Wczytywanie…</div>
-  {% endif %}<div id="terminal-screen">
+  <div id="terminal-screen">
   <!--screen-start-->
+  {% if seamless_loading %}
+  {# Part of the replaced screen, so that these texts follow its language. #}
+  <div id="terminal-loading" class="terminal-loading">Wczytywanie…</div>
+  <div id="terminal-no-answer" class="hidden-form">Brak odpowiedzi serwera. Sprawdź stan i spróbuj ponownie.</div>
+  {% endif %}
   <table class="header-table" cellspacing="0" cellpadding="0">
     <tr>
       <td class="header-title"><b>{% if not terminal.is_paired or terminal.operation_mode == 'setup' %}{{ terminal_title|upper }}{% elif terminal.operation_mode == 'checkin' %}{% if pending %}Zwrot od:{% elif terminal.batch_mode %}Masowy zwrot{% else %}Zwrot{% endif %}{% elif terminal.batch_mode %}{% if batch_remove_item %}Masowe wydanie{% else %}Masowe wydanie dla:{% endif %}{% else %}Wydanie dla:{% endif %}</b></td>
@@ -182,6 +186,7 @@
                     <b>{{ asset.asset_tag or asset.id }}</b>
                     <span title="{{ batch_label|e }}">{{ batch_label|truncate(60, true, '…') }}</span>
                     {% if terminal.operation_mode == 'checkin' and asset.assigned_to %}<small>{{ asset.assigned_to.name or asset.assigned_to.email or asset.assigned_to.id }}</small>{% endif %}
+                    {% if item.error %}<em>{{ item.error }}</em>{% endif %}
                   </td>
                   <td class="batch-row-action"><a class="batch-remove-choice-button" href="#" unselectable="on" onmousedown="return stopBatchRemoveChoiceEvent(event)" onmouseup="return stopBatchRemoveChoiceEvent(event)" onclick="return chooseBatchRemove(event, {{ asset.id }})">USUŃ</a></td>
                 </tr></table>
@@ -430,8 +435,9 @@
 
     function openTerminalPage(problem) {
       var address = '{{ url_for('terminal') }}?t={{ terminal_id }}&_=' + new Date().getTime();
-      if (problem) {
-        address += '&result=error&msg=' + encodeURIComponent('Brak odpowiedzi serwera. Sprawdź stan i spróbuj ponownie.');
+      var text = document.getElementById('terminal-no-answer');
+      if (problem && text) {
+        address += '&result=error&msg=' + encodeURIComponent(text.innerHTML);
       }
       window.location.replace(address);
     }

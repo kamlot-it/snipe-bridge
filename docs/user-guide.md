@@ -15,7 +15,7 @@ Open the operator URL and sign in with the configured identity provider. Use the
 
 ![Snipe Bridge sign-in](images/login.png)
 
-The interface language follows your user session. Before pairing, the terminal language can be changed from its header.
+The interface language follows your user session and can be changed with **PL** and **EN** at the bottom of the menu. Before pairing, the terminal language can be changed from its header.
 
 ## 2. Pair the terminal
 
@@ -80,7 +80,7 @@ Before final confirmation:
 - verify the removal screen, then confirm with green or cancel with red;
 - choose **Confirm list** only when the batch is complete.
 
-A completed batch clears the terminal list. Success, warning/duplicate, and error results use green, yellow, and red feedback respectively.
+A completed batch clears the terminal list. When some items fail, they stay on the list with the reason, so the list can be confirmed again after the problem is solved. Success, warning/duplicate, and error results use green, yellow, and red feedback respectively.
 
 ## 7. Change mode without pairing again
 

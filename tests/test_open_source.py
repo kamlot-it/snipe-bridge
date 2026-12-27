@@ -1349,6 +1349,10 @@ def test_seamless_loading_is_optional_and_never_resends_a_form(client, app):
     page = client.get("/terminal", follow_redirects=True).get_data(as_text=True)
     assert page.index("<!--screen-start-->") < page.index('id="pair-code"')
     assert page.index('id="pair-code"') < page.index("<!--screen-end-->")
+    # Texts used by the script are replaced with the screen, in its language.
+    for name in ("terminal-loading", "terminal-no-answer"):
+        assert page.index("<!--screen-start-->") < page.index(f'id="{name}"')
+        assert page.index(f'id="{name}"') < page.index("<!--screen-end-->")
     assert page.index("<!--screen-end-->") < page.index("<script")
     # Every recovery path opens the page with GET instead of repeating the form.
     assert "form.submit()" not in page
@@ -1442,3 +1446,86 @@ def test_status_request_can_carry_the_activity_signal(app):
     assert store.get_terminal(terminal_id)["last_activity_at"] == idle["last_activity_at"]
     assert web.get(f"/terminal/status?t={terminal_id}&used=1").text == plain
     assert store.get_terminal(terminal_id)["last_activity_at"] > idle["last_activity_at"]
+
+
+def test_failed_batch_items_stay_on_the_list_with_their_reason(snipe_requests):
+    application, _web, _calls = snipe_requests
+    store = application.extensions["store"]
+    snipe = application.extensions["snipe"]
+    broken = {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+
+    def resolve(scan_value):
+        asset_id = int(scan_value)
+        return Resolution("matched", [{"id": asset_id, "asset_tag": f"TAG-{asset_id}"}], {})
+
+    def block_reason(asset):
+        return "Status sprzętu nie pozwala na wydanie. " * 4 if asset["id"] in broken else None
+
+    snipe.resolve_asset = resolve
+    snipe.checkout_block_reason = block_reason
+    snipe.checkout_asset = lambda *_args: {}
+
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "en")
+    store.reconfigure_terminal_checkout(
+        terminal_id, 7, "Recipient", "", "Operator", batch_mode=True
+    )
+    for number in range(1, 13):
+        store.add_batch_item(
+            terminal_id,
+            {
+                "asset": {
+                    "id": number,
+                    "asset_tag": f"TAG-{number}",
+                    "_bridge_operation": "checkout",
+                    "_bridge_status_id": 1,
+                },
+                "scan_value": str(number),
+                "target_user_id": 7,
+            },
+        )
+    handheld = application.test_client()
+    handheld.set_cookie(
+        "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+    )
+    response = handheld.post(f"/terminal/confirm-batch?t={terminal_id}")
+    assert len(response.headers["Location"]) < 2000
+    page = handheld.get(response.headers["Location"]).get_data(as_text=True)
+    assert "Done: 1/12. The failed items are still on the list." in page
+    assert "TAG-1<" not in page and page.count("<em>The asset status does not allow") == 11
+
+    # The rest succeeds once the cause is gone, and the list is empty again.
+    broken.clear()
+    response = handheld.post(f"/terminal/confirm-batch?t={terminal_id}")
+    assert "result=success" in response.headers["Location"]
+    assert "count=11" in response.headers["Location"]
+    assert store.get_batch_items(terminal_id) == []
+
+
+def test_long_terminal_messages_fit_an_address(client, app):
+    store = app.extensions["store"]
+    terminal = store.create_terminal()
+    terminal_id = terminal["terminal_id"]
+    store.pair_terminal_setup(terminal["pair_code"], "Operator", 1, "", "pl")
+    store.reconfigure_terminal_return(terminal_id, "ready", "Operator")
+    client.set_cookie(
+        "stb_terminal_" + terminal_id.replace("-", ""), terminal["_access_token"]
+    )
+
+    def fail(_value):
+        raise SnipeError("ąę" * 2000)
+
+    app.extensions["snipe"].resolve_asset = fail
+    response = client.post(f"/terminal/scan?t={terminal_id}", data={"code": "A"})
+    assert len(response.headers["Location"]) < 2000
+
+
+def test_operator_menu_changes_the_language_and_returns(client):
+    admin_login(client)
+    page = client.get("/operator/logs?per_page=50").get_data(as_text=True)
+    link = re.search(r'data-language href="([^"]+language/pl[^"]*)"', page).group(1)
+    response = client.get(link.replace("&amp;", "&"))
+    assert response.headers["Location"] == "/operator/logs?per_page=50"
+    polish = client.get(response.headers["Location"]).get_data(as_text=True)
+    assert "Historia operacji" in polish and 'aria-label="Język interfejsu"' in polish

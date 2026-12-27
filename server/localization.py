@@ -374,6 +374,8 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("Połączenie działa, a wybrane statusy istnieją w Snipe-IT.", "The connection works and the selected statuses exist in Snipe-IT."),
     ("Te ustawienia nie są jeszcze zapisane.", "These settings are not saved yet."),
     ("Oba przyciski używają wartości z tego formularza, także niezapisanych.", "Both buttons use the values in this form, including unsaved ones."),
+    ("Wykonano:", "Done:"),
+    ("Nieudane pozycje zostały na liście.", "The failed items are still on the list."),
     ("Motyw", "Theme"),
     ("Jasny", "Light"),
     ("Ciemny", "Dark"),

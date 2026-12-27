@@ -15,7 +15,7 @@ Otwórz adres panelu i zaloguj się przez skonfigurowanego dostawcę tożsamośc
 
 ![Logowanie do Snipe Bridge](images/login.png)
 
-Język panelu jest przypisany do sesji zalogowanego użytkownika. Przed parowaniem język terminala można zmienić w jego nagłówku.
+Język panelu jest przypisany do sesji zalogowanego użytkownika i można go zmienić przyciskami **PL** i **EN** na dole menu. Sparowany terminal zmienia język razem z panelem. Przed parowaniem język terminala można zmienić w jego nagłówku.
 
 ## 2. Parowanie terminala
 
@@ -82,6 +82,8 @@ Przed zatwierdzeniem:
 - wybierz **Zatwierdź listę** dopiero po sprawdzeniu całości.
 
 Po zakończeniu masowego wydania lub zwrotu lista jest zerowana. Sukces jest oznaczony na zielono, ostrzeżenie lub duplikat na żółto, a błąd na czerwono.
+
+Jeśli część pozycji się nie powiedzie, zostają na liście razem z powodem. Po usunięciu przyczyny można zatwierdzić listę ponownie.
 
 ## 7. Zmiana trybu bez ponownego parowania
 

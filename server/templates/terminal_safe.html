@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=320, initial-scale=1.0">
   <title>{{ app_name }}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal_safe.css', v='81') }}">
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='terminal_safe.css', v='82') }}">
   {#- Text on configured colours must stay readable on the terminal as well. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
@@ -130,6 +130,7 @@
               <b>{{ asset.asset_tag or asset.id }}</b>
               <span>{{ asset_model_label(asset) }}</span>
               {% if terminal.operation_mode == 'checkin' and asset.assigned_to %}<span>{{ asset.assigned_to.name or asset.assigned_to.email or asset.assigned_to.id }}</span>{% endif %}
+              {% if item.error %}<em>{{ item.error }}</em>{% endif %}
             </div>
           {% endfor %}
         </div>

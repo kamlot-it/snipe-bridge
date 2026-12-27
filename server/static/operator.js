@@ -34,6 +34,13 @@
       try { window.localStorage.setItem('bridge-theme', theme.dataset.themeChoice); } catch (error) { /* private mode: keep the system theme */ }
       showThemeChoice();
     }
+    var language = event.target.closest('[data-language]');
+    if (language) {
+      // The screen may have changed since the link was written.
+      var target = new URL(language.href);
+      target.searchParams.set('next', location.pathname + location.search);
+      language.href = target.href;
+    }
     var menu = event.target.closest('[data-menu]');
     if (menu) { setMenu(menu.getAttribute('aria-expanded') !== 'true'); }
   });

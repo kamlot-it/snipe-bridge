@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='fonts/fonts.css', v='2') }}">
   {% endif %}
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v='3') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='88') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='operator.css', v='89') }}">
   {#- Button text must stay readable with any configured brand colour. -#}
   {%- macro text_on(color) -%}
     {%- set luma = 0.299 * color[1:3]|int(0, 16) + 0.587 * color[3:5]|int(0, 16) + 0.114 * color[5:7]|int(0, 16) -%}
@@ -76,7 +76,7 @@
         {% if snipe_url %}<a class="menu-link" href="{{ snipe_url }}/" target="_blank" rel="noopener">{{ icon('arrow-square-out') }}<span>Przejdź do Snipe-IT</span></a>{% endif %}
       </nav>
       <div class="menu-foot">
-        {% include "_theme.html" %}
+        <div class="preferences">{% include "_theme.html" %}{% include "_language.html" %}</div>
         <div class="terminal-card">
           {% if terminal_now %}
             {{ icon('device-mobile') }}
@@ -169,7 +169,7 @@
     }
   }());
   </script>
-  <script src="{{ url_for('static', filename='operator.js', v='3') }}"></script>
+  <script src="{{ url_for('static', filename='operator.js', v='4') }}"></script>
   {% if session.get('operator_authenticated') and request.endpoint != 'operator_pairing_qr' %}
   {# The panel itself is left out: opening it can create a pairing code. #}
   <script type="speculationrules">{"prerender":[{"source":"list","urls":["{{ url_for('operator_logs') }}"{% if operator_is_admin|default(false) %},"{{ url_for('admin_settings') }}"{% endif %}],"eagerness":"moderate"}]}</script>

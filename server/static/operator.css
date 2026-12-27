@@ -75,8 +75,9 @@ strong { font-weight: 550; }
 .menu-link kbd { color: var(--muted); font: 400 13px/1 "Geist", Arial, sans-serif; }
 .menu-foot { margin-top: auto; }
 .menu-button { display: none; }
-.theme-switch { display: none; gap: 2px; width: max-content; margin: 0 0 14px 6px; border-radius: 10px; padding: 3px; background: rgba(125,133,143,.14); }
+.theme-switch { display: none; gap: 2px; width: max-content; border-radius: 10px; padding: 3px; background: rgba(125,133,143,.14); }
 .js .theme-switch { display: flex; }
+.preferences { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 6px 12px; }
 .theme-switch button { position: relative; display: grid; width: 40px; height: 34px; place-items: center; border: 0; border-radius: 8px; color: var(--muted); background: none; cursor: pointer; }
 .theme-switch button::after { position: absolute; inset: -5px 0; content: ""; }
 .theme-switch button[aria-pressed="true"] { color: var(--ink); background: var(--surface); box-shadow: var(--lift); }
