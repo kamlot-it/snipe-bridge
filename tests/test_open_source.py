@@ -104,7 +104,7 @@ def admin_login(client):
 
 
 def test_health_and_fresh_terminal(client):
-    assert client.get("/healthz").json["version"] == "1.0.0-rc14"
+    assert client.get("/healthz").json["version"] == "1.0.0"
     terminal = client.get("/terminal", follow_redirects=True)
     body = terminal.get_data(as_text=True)
     assert terminal.status_code == 200
@@ -1569,3 +1569,35 @@ def test_repeated_terminal_form_runs_once_and_gets_the_same_answer(client, app):
 def test_container_does_not_keep_idle_connections():
     dockerfile = (Path(__file__).parents[1] / "Dockerfile").read_text("utf-8")
     assert '"--keep-alive", "0"' in dockerfile
+
+
+def test_former_operator_cannot_control_a_terminal_taken_over_by_another(client, app):
+    store = app.extensions["store"]
+    terminal_id, body = paired_operator(client, app)
+    client.get("/language/pl?next=/")
+
+    # The handheld ends the session and another operator pairs it.
+    store.clear_target(terminal_id)
+    code = store.get_terminal(terminal_id)["pair_code"]
+    store.pair_terminal_setup(code, "Other Operator", 99, "other@example.org", "en")
+    store.reconfigure_terminal_checkout(
+        terminal_id, 7, "Right Recipient", "", "Other Operator", 99, "other@example.org"
+    )
+    before = store.get_terminal(terminal_id)
+
+    start_return(client, terminal_id, body, "a" * 32)
+    client.get("/language/pl?next=/")
+    panel = client.get("/").get_data(as_text=True)
+    assert "Right Recipient" not in panel
+    assert store.get_terminal(terminal_id) == before
+
+
+@pytest.mark.parametrize("target", ["//evil.example", "/\\evil.example", "/\t/evil.example"])
+def test_language_redirect_stays_in_the_application(client, target):
+    response = client.get("/language/pl", query_string={"next": target})
+    assert response.headers["Location"] == "/login"
+
+
+def test_data_cannot_use_the_markers_of_the_translator():
+    page = '<option value="a">\ue000P1\ue001</option><option value="secret">b</option>'
+    assert localize_html(page, "en").count("secret") == 1

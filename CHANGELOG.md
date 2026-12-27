@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+First stable release. Changes since 1.0.0-rc14:
 
 - redesign the desktop operator panel around a permanent menu with the four operations, the history, the settings, and the terminal state;
 - match the terminal, its safe mode, and its diagnostics to the panel with neutral colors and readable labels;
@@ -29,6 +31,7 @@
 - add Alt+1 to Alt+4 for the four operations, a swipeable filter sheet on phones, larger tap areas, and page transitions;
 - serve the panel fonts from the application instead of Google Fonts, so the panel works without internet access;
 - keep button text readable with any configured primary color;
+- security: stop an operator panel from controlling a terminal that another operator has paired since, keep the language link from leading to another site, and stop Snipe-IT data from using the internal markers of the translator;
 - correct the documentation: operation names, result colors on the terminal, a broken link, and advice for terminals behind a reverse proxy;
 - stop the Polish interface from translating stored values in the settings form (for example `Identity Provider`), recipient names, and search queries.
 

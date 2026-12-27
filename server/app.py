@@ -47,7 +47,7 @@ from .storage import Store
 from .localization import localize_html
 
 
-BUILD_VERSION = "1.0.0-rc14"
+BUILD_VERSION = "1.0.0"
 TERMINAL_ID_PATTERN = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     re.IGNORECASE,
@@ -707,6 +707,21 @@ def create_app(
             return Response("Nieprawidłowy token formularza.", status=400)
         return None
 
+    @app.before_request
+    def release_terminal_of_another_operator() -> None:
+        """Another operator may have paired the terminal since this session did."""
+        if request.path.startswith(("/terminal", "/static/")):
+            return
+        terminal_id = str(session.get("active_terminal_id") or "")
+        terminal = store.get_terminal(terminal_id) if terminal_id else None
+        if (
+            terminal
+            and terminal["is_paired"]
+            and not pair_request_belongs_to_operator(terminal)
+        ):
+            session.pop("active_terminal_id", None)
+            session.pop("undo_token", None)
+
     # A double tap sends the same form twice. The repeat must not run the action
     # again, and because the browser follows only the second response, it has to
     # receive the same redirect and the same session changes as the first.
@@ -1224,7 +1239,9 @@ def create_app(
         if not selected:
             return Response("Unsupported language.", status=400)
         target = str(request.args.get("next") or url_for("login"))
-        if not target.startswith("/") or target.startswith("//"):
+        # Browsers read a backslash as a slash and drop tabs, so "/\\host" and
+        # "/<tab>/host" also lead to another site.
+        if not re.fullmatch(r"/(?!/)[^\\\x00-\x1f]*", target):
             target = url_for("login")
         session["language"] = selected
         share_language_with_terminal()

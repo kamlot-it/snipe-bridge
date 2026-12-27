@@ -43,4 +43,4 @@ The screenshots use a temporary database and demonstration values. They contain 
 
 ## Release
 
-This documentation describes the current source. The last tagged version in it is `1.0.0-rc14`; later changes are listed under **Unreleased**. See the project [changelog](../CHANGELOG.md) for the complete release history.
+This documentation describes version `1.0.0`. See the project [changelog](../CHANGELOG.md) for the complete release history.

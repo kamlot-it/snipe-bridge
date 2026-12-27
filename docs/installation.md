@@ -51,7 +51,7 @@ Open `https://bridge.example.org/` or, before configuring a proxy, `http://SERVE
 services:
   snipe-bridge:
     build: .
-    image: snipe-bridge:1.0.0-rc14
+    image: snipe-bridge:1.0.0
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -78,7 +78,7 @@ Change `SESSION_COOKIE_SECURE` to `true` when the public operator URL uses HTTPS
 The supplied GitHub archive has `Dockerfile` at its root.
 
 1. In Portainer, open **Images** and choose **Build a new image**.
-2. Name it `snipe-terminal-bridge:1.0.0-rc14`.
+2. Name it `snipe-terminal-bridge:1.0.0`.
 3. Select **Upload** and provide the repository TAR/ZIP archive.
 4. Keep **Dockerfile path** set to `Dockerfile`.
 5. Build the image.
@@ -94,7 +94,7 @@ If Portainer reports `Cannot locate specified Dockerfile: Dockerfile`, the archi
 After publishing an image, replace the local image line in `portainer-stack.yml`:
 
 ```yaml
-image: ghcr.io/OWNER/snipe-bridge:1.0.0-rc14
+image: ghcr.io/OWNER/snipe-bridge:1.0.0
 ```
 
 Configure registry credentials in Portainer if the image is private.

@@ -1,7 +1,7 @@
 services:
   snipe-terminal-bridge:
     build: .
-    image: snipe-terminal-bridge:1.0.0-rc14
+    image: snipe-terminal-bridge:1.0.0
     container_name: snipe-terminal-bridge
     restart: unless-stopped
     env_file: .env

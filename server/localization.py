@@ -446,6 +446,8 @@ def localize_html(html: str, language: str) -> str:
     language = language.strip().lower()
     if language not in {"pl", "en"}:
         language = "en"
+    # Data must not contain the markers used below.
+    html = html.replace("\ue000", "").replace("\ue001", "")
     protected: list[str] = []
     pattern = re.compile(
         r"<(span|textarea)\b[^>]*\bdata-no-localize\b[^>]*>.*?</\1>"
