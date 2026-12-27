@@ -6,6 +6,7 @@
 - select a recipient first and confirm with a button that repeats the name, such as `Check out to: Alex Morgan`;
 - keep showing what the terminal is set to do after an operation starts;
 - add light and dark themes that follow the system or a choice in the menu;
+- fit the sign-in page on laptop and phone screens without scrolling;
 - divide the settings into three tabs, move the Snipe-IT connection test there, and use the header color only on the terminal;
 - display the connected terminal ID and remove the Snipe-IT status dot, which was always green without a check;
 - stop pairing-status polling when a form is submitted, so a manual pairing is no longer occasionally lost;
