@@ -122,6 +122,10 @@ docker run --rm -p 8080:8080 \
 
 Do not publish a test image containing embedded secrets. Runtime environment variables are not part of the image unless explicitly added during build.
 
+## Wiki
+
+The GitHub wiki is a copy of `docs/`, `CHANGELOG.md`, and `CONTRIBUTING.md`. The `Update wiki` workflow refreshes it after each change on `main`, so edit the files here and not in the wiki. Pages that exist only in the wiki are kept.
+
 ## Pull requests
 
 Keep changes focused, add tests, update the changelog for user-visible behavior, and describe manual terminal verification. See [CONTRIBUTING.md](../CONTRIBUTING.md).
